@@ -42,6 +42,7 @@ button:disabled{opacity:.4}
 .hp.mon i{background:var(--coral)}
 #floats{position:absolute;left:0;right:0;top:38%;text-align:center;pointer-events:none}
 .fl{position:absolute;left:0;right:0;font-size:40px;font-weight:800;text-shadow:0 2px 6px #000;animation:up 1.1s ease-out forwards}
+.lvlpop{animation:pop .5s}@keyframes pop{50%{transform:scale(1.35)}}
 .fl.up{color:var(--mint)}.fl.hero{color:var(--coral);top:60px}
 @keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
 #flash{position:absolute;inset:0;box-shadow:inset 0 0 90px 30px rgba(255,60,40,.85);opacity:0;transition:opacity .4s}
@@ -54,6 +55,7 @@ button:disabled{opacity:.4}
 </head>
 <body>
 <div id="intro">
+  <img src="assets/held.webp" alt="" style="width:120px;float:right;margin:-6px 0 6px 10px">
   <h1>Saug-AR Prototyp</h1>
   <p>Test für Schritt 2b: Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün. Durch Saugen steigt dein Level, und damit besiegst du die Staubmonster im Raum.</p>
   <ol>
@@ -61,7 +63,7 @@ button:disabled{opacity:.4}
     <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
     <li>Ring auf eine Raumecke setzen und auf den Bildschirm tippen. So alle Ecken antippen, dann „Fläche fertig“.</li>
     <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün und zählt als gründlich.</li>
-    <li>Im Raum stehen Staubmonster mit einem Level-Schild. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark.</li>
+    <li>Im Raum stehen Staubmonster mit einem Level-Schild. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark. Der Pfeil zeigt zum nächsten Ziel, nach dem Boss zur Schatztruhe.</li>
   </ol>
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
@@ -76,7 +78,8 @@ button:disabled{opacity:.4}
       <div id="bar"><i id="barfill"></i></div>
     </div>
     <div id="lvlrow" class="hide">
-      <div class="hprow"><b id="lvl">Level 1</b><span>nächstes Level</span></div><div class="hp"><i id="lvlfill" style="width:0"></i></div>
+      <div style="display:flex;gap:10px;align-items:center"><img src="assets/held.webp" alt="" width="52" height="49" id="heroImg">
+      <div style="flex:1"><div class="hprow"><b id="lvl">Level 1</b><span>nächstes Level</span></div><div class="hp"><i id="lvlfill" style="width:0"></i></div></div></div>
     </div>
     <div id="status">Handy langsam schwenken, bis der Ring auf dem Boden liegt.</div>
   </div>
@@ -315,45 +318,39 @@ function updateLevel(){
   $('lvl').textContent = 'Level ' + newLevel;
   $('lvlfill').style.width = (s % PTS_PER_LEVEL) / PTS_PER_LEVEL * 100 + '%';
   if (newLevel !== level) {
-    if (newLevel > level && level > 0 && phase === 'clean') floatText('Level ' + newLevel + '!', 'up');
+    if (newLevel > level && level > 0 && phase === 'clean') { floatText('Level ' + newLevel + '!', 'up'); const h = $('heroImg'); h.classList.remove('lvlpop'); void h.offsetWidth; h.classList.add('lvlpop'); }
     level = newLevel; monsters.forEach(drawLabel);
   }
 }
 
-// ---------- Monster ----------
-const MON_SCALE = 0.1;             // Monstergröße (1 = ca. 50 cm breit, 0.1 = ca. 5 cm)
+// ---------- Monster (Grafiken aus „Pocket Dungeon Crawler“) ----------
 const MON_LEVELS = [2, 4, 7, 14];          // das letzte ist der große Boss
-const MON_COLORS = [0x8a7f99, 0x7f9978, 0x99857a, 0x5a4a6e];
-let monsters = [];
+const MON_HEIGHTS = [0.05, 0.06, 0.07, 0.12]; // Höhe in Metern
+let monsters = [], chest = null;
 let lastBlock = -1e9;
+const texLoader = new THREE.TextureLoader();
+function loadTex(name){ const t = texLoader.load('assets/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const TEX = {skel: loadTex('skelett'), dead: loadTex('skelett_besiegt'), chest: loadTex('truhe')};
+const ASPECT = {skel: 445/512, dead: 384/238, chest: 384/298};
 
-function makeMonster(lv, color, size){
+// Aufrechtes Bild, Fußpunkt unten in der Mitte; dreht sich später nur um die Hochachse zur Kamera
+function standee(key, h, color = 0xffffff){
+  const w = h * ASPECT[key];
+  const geo = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0);
+  const mat = new THREE.MeshBasicMaterial({map:TEX[key], color, transparent:true, alphaTest:0.4, side:THREE.DoubleSide});
+  const mesh = new THREE.Mesh(geo, mat); mesh.userData.w = w; return mesh;
+}
+
+function makeMonster(lv, h, boss){
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({color, roughness:1, flatShading:true});
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), bodyMat);
-  body.scale.set(1, 0.85, 1); body.position.y = 0.22; g.add(body);
-  for (let i = 0; i < 14; i++) {           // Staubflusen, nicht vor dem Gesicht
-    const a = Math.PI * (0.15 + Math.random() * 1.7) + Math.PI / 2;
-    const l = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06 + Math.random() * 0.05, 0), bodyMat);
-    l.position.set(Math.cos(a) * 0.22, 0.05 + Math.random() * 0.35, Math.sin(a) * 0.22); g.add(l);
-  }
-  const white = new THREE.MeshStandardMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), white); eye.position.set(sx * 0.085, 0.3, 0.19); g.add(eye);
-    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 8), black); pup.position.set(sx * 0.08, 0.3, 0.24); g.add(pup);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.02), black);
-    brow.position.set(sx * 0.085, 0.37, 0.22); brow.rotation.z = sx * 0.45; g.add(brow);
-    const arm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), bodyMat); arm.position.set(sx * 0.29, 0.2, 0.05); g.add(arm);
-  }
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), black); mouth.position.set(0, 0.18, 0.235); g.add(mouth);
-  g.scale.setScalar(size);
+  const body = standee('skel', h, boss ? 0xffb4a8 : 0xffffff); g.add(body);
   // Level-Schild über dem Monster
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const tex = new THREE.CanvasTexture(cv);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true}));
-  label.renderOrder = 20; label.scale.set(0.16, 0.08, 1); scene.add(label);
+  label.renderOrder = 20; label.scale.set(0.12, 0.06, 1); scene.add(label);
   scene.add(g);
-  const m = {g, bodyMat, label, cv, tex, lv, size, base:new THREE.Vector3(), alive:true, hitT:-1e9, lungeT:-1e9, dieT:-1e9};
+  const m = {g, body, label, cv, tex, lv, h, w: body.userData.w, boss, base:new THREE.Vector3(), alive:true, lungeT:-1e9, dieT:-1e9, corpse:null};
   drawLabel(m); return m;
 }
 function drawLabel(m){
@@ -363,47 +360,60 @@ function drawLabel(m){
   c.beginPath(); c.roundRect(8, 14, 240, 100, 30); c.fill();
   c.fillStyle = ok ? '#06281a' : '#ffffff';
   c.font = '800 64px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText('Lv ' + m.lv, 128, 66);
+  c.fillText((m.boss ? 'Boss ' : 'Lv ') + m.lv, 128, 66);
   m.tex.needsUpdate = true;
 }
 function removeMonsters(){
-  for (const m of monsters) { scene.remove(m.g); scene.remove(m.label); m.tex.dispose(); }
+  for (const m of monsters) { scene.remove(m.g); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
   monsters = [];
+  if (chest) { scene.remove(chest.g); chest = null; }
+}
+function randomSpot(avoid, minD){
+  const cells = [];
+  for (let i = 0; i < grid.inside.length; i++) if (grid.inside[i]) cells.push(i);
+  let best = null, bestD = -1;
+  for (let tries = 0; tries < 60; tries++) {   // Platz suchen, möglichst weit weg von den anderen
+    const i = cells[(Math.random() * cells.length) | 0];
+    const x = grid.minX + (i % grid.cols + .5) * CELL, z = grid.minZ + ((i / grid.cols | 0) + .5) * CELL;
+    let d = 1e9; for (const p of avoid) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+    if (d > bestD) { bestD = d; best = {x, z}; }
+    if (d > minD) break;
+  }
+  return best;
 }
 function spawnMonsters(){
   removeMonsters(); kills = 0;
-  const cells = [];
-  for (let i = 0; i < grid.inside.length; i++) if (grid.inside[i]) cells.push(i);
   const pos = [];
   for (let k = 0; k < MON_LEVELS.length; k++) {
-    let best = null, bestD = -1;
-    for (let tries = 0; tries < 60; tries++) {   // Platz suchen, möglichst weit weg von den anderen
-      const i = cells[(Math.random() * cells.length) | 0];
-      const x = grid.minX + (i % grid.cols + .5) * CELL, z = grid.minZ + ((i / grid.cols | 0) + .5) * CELL;
-      let d = 1e9; for (const p of pos) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
-      if (d > bestD) { bestD = d; best = {x, z}; }
-      if (d > 0.8) break;
-    }
-    pos.push(best);
-    const boss = k === MON_LEVELS.length - 1;
-    const m = makeMonster(MON_LEVELS[k], MON_COLORS[k], (boss ? 1.6 : 0.8 + k * 0.1) * MON_SCALE);
-    m.base.set(best.x, floorY, best.z); m.g.position.copy(m.base);
+    const p = randomSpot(pos, 0.8); pos.push(p);
+    const m = makeMonster(MON_LEVELS[k], MON_HEIGHTS[k], k === MON_LEVELS.length - 1);
+    m.base.set(p.x, floorY, p.z); m.g.position.copy(m.base);
     monsters.push(m);
   }
   level = 0; updateLevel();
 }
+function spawnChest(){
+  const p = randomSpot(monsters.map(m => ({x:m.base.x, z:m.base.z})), 0.5);
+  const g = new THREE.Group(); g.add(standee('chest', 0.07));
+  g.position.set(p.x, floorY, p.z); scene.add(g);
+  chest = {g, base:new THREE.Vector3(p.x, floorY, p.z), w:0.07 * ASPECT.chest, open:false, openT:-1e9};
+  floatText('Eine Schatztruhe ist erschienen!', 'up');
+  statusEl.textContent = 'Alle Monster besiegt! Folge dem Pfeil zur Schatztruhe.';
+}
 
-// Düsenring trifft Monster?
+// Düsenring trifft Monster oder Truhe?
 function touchMonsters(x, z){
   for (const m of monsters) {
     if (!m.alive) continue;
-    if (Math.hypot(m.base.x - x, m.base.z - z) > 0.22 * m.size + brushR) continue;
+    if (Math.hypot(m.base.x - x, m.base.z - z) > m.w / 2 + brushR) continue;
     if (level >= m.lv) {
       m.alive = false; m.dieT = now; kills++;
+      m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.visible = false; scene.add(m.corpse);
       floatText('Besiegt! +1 Level', 'up'); buzz(60);
       updateLevel();
       const left = monsters.filter(n => n.alive).length;
-      statusEl.textContent = left ? 'Stark! Noch ' + left + ' Monster im Raum.' : 'Alle Monster besiegt! Der Raum gehört dir.';
+      if (left) statusEl.textContent = 'Stark! Noch ' + left + ' Monster im Raum.';
+      else setTimeout(spawnChest, 900);
     } else if (now - lastBlock > 1500) {
       lastBlock = now; m.lungeT = now;
       floatText('Zu stark! Level ' + m.lv + ' nötig', 'hero');
@@ -412,8 +422,13 @@ function touchMonsters(x, z){
       statusEl.textContent = 'Erst weitersaugen und leveln, dann zurückkommen.';
     }
   }
+  if (chest && !chest.open && Math.hypot(chest.base.x - x, chest.base.z - z) < chest.w / 2 + brushR) {
+    chest.open = true; chest.openT = now; buzz([60, 60, 120]);
+    floatText('Schatz gefunden!', 'up');
+    statusEl.textContent = 'Schatz gefunden! Der Raum ist geschafft.';
+  }
 }
-function buzz(ms){ if (navigator.vibrate) navigator.vibrate(ms); }
+function buzz(ms){ /* ms: Zahl oder Muster */ if (navigator.vibrate) navigator.vibrate(ms); }
 function floatText(txt, who){
   const d = document.createElement('div'); d.className = 'fl ' + who; d.textContent = txt;
   $('floats').appendChild(d); setTimeout(() => d.remove(), 1200);
@@ -421,7 +436,8 @@ function floatText(txt, who){
 // Pfeil zeigt auf das lebende Monster mit dem niedrigsten Level (= das nächste Ziel)
 const fwd = new THREE.Vector3(), camUp = new THREE.Vector3(), camQ = new THREE.Quaternion();
 function updateArrow(){
-  const target = phase === 'clean' ? monsters.filter(m => m.alive).sort((a, b) => a.lv - b.lv)[0] : null;
+  let target = phase === 'clean' ? monsters.filter(m => m.alive).sort((a, b) => a.lv - b.lv)[0] : null;
+  if (!target && phase === 'clean' && chest && !chest.open) target = {base: chest.base, lv: 0, chest: true};
   $('arrow').classList.toggle('hide', !target);
   if (!target) return;
   const cam = viewCam();
@@ -435,7 +451,7 @@ function updateArrow(){
   $('arrow').querySelector('svg').style.transform = 'rotate(' + ang + 'rad)';
   const ok = level >= target.lv;
   $('arrowPath').setAttribute('fill', ok ? '#3ee6a0' : '#ff6b5a');
-  $('arrowTxt').textContent = 'Lv ' + target.lv + ' · ' + Math.hypot(vx, vz).toFixed(1).replace('.', ',') + ' m';
+  $('arrowTxt').textContent = (target.chest ? 'Schatz' : 'Lv ' + target.lv) + ' · ' + Math.hypot(vx, vz).toFixed(1).replace('.', ',') + ' m';
 }
 function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
 
@@ -443,20 +459,29 @@ function animateMonsters(){
   if (!monsters.length) return;
   viewCam().getWorldPosition(camPos);
   for (const m of monsters) {
-    const dt = (now - m.dieT) / 1000;
-    if (!m.alive) {                          // besiegt: dreht sich, schrumpft, verschwindet
-      const k = Math.max(0, 1 - dt / 0.8);
-      m.g.scale.setScalar(m.size * k); m.g.rotation.y += 0.35; m.g.position.y = m.base.y + (1 - k) * 3 * m.size;
-      m.label.visible = false; m.g.visible = k > 0;
+    const face = o => o.lookAt(camPos.x, o.position.y, camPos.z);
+    if (!m.alive) {                          // besiegt: kippt um, dann liegt das Skelett am Boden
+      const k = Math.min(1, (now - m.dieT) / 400);
+      m.g.visible = k < 1; m.g.rotation.z = k * 1.4; m.label.visible = false;
+      if (m.corpse) { m.corpse.visible = k >= 1; face(m.corpse); }
       continue;
     }
     const toCam = new THREE.Vector3(camPos.x - m.base.x, 0, camPos.z - m.base.z).normalize();
-    const lt = (now - m.lungeT) / 450;       // abwehren: Sprung nach vorn und zurück
-    const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) * 1.5 * m.size : 0;
-    const bob = Math.abs(Math.sin(now / 260 + m.lv)) * 0.04 * m.size;
-    m.g.position.set(m.base.x + toCam.x * lunge, m.base.y + bob + lunge * 0.1, m.base.z + toCam.z * lunge);
-    m.g.lookAt(camPos.x, m.g.position.y, camPos.z);
-    m.label.position.set(m.base.x, m.base.y + 0.55 * m.size + 0.07, m.base.z);
+    const lt = (now - m.lungeT) / 450;       // abwehren: Sprung nach vorn und zurück, rot aufleuchten
+    const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) : 0;
+    const hop = Math.abs(Math.sin(now / 260 + m.lv)) * 0.08 * m.h;
+    m.g.position.set(m.base.x + toCam.x * lunge * m.h, m.base.y + hop + lunge * 0.4 * m.h, m.base.z + toCam.z * lunge * m.h);
+    face(m.g);
+    m.body.material.color.set(lunge > 0 ? 0xff4030 : (m.boss ? 0xffb4a8 : 0xffffff));
+    m.label.position.set(m.base.x, m.base.y + m.h + 0.05, m.base.z);
+  }
+  if (chest) {
+    chest.g.lookAt(camPos.x, chest.g.position.y, camPos.z);
+    if (chest.open) {                        // Truhe hüpft, wächst kurz und verschwindet
+      const k = (now - chest.openT) / 900;
+      chest.g.position.y = chest.base.y + Math.sin(Math.min(k, 1) * Math.PI) * 0.1;
+      chest.g.scale.setScalar(k < 1 ? 1 + k : 0);
+    } else chest.g.position.y = chest.base.y + Math.abs(Math.sin(now / 300)) * 0.01;
   }
 }
 
