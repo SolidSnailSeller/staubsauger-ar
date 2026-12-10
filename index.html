@@ -34,7 +34,7 @@ button:disabled{opacity:.4}
 #bar{height:8px;border-radius:4px;background:#26364f;margin-top:8px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--mint)}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
-#bottom button{flex:1 1 40%}
+#bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
 .hide{display:none!important}
 .hprow{display:flex;justify-content:space-between;font-size:15px;margin-top:4px}
 .hp{height:12px;border-radius:6px;background:#26364f;overflow:hidden;margin:3px 0 6px}
@@ -68,6 +68,7 @@ button:disabled{opacity:.4}
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
   <button id="test" class="sec">Ohne AR testen (Maus = Düse)</button>
+  <p style="font-size:14px"><a href="marker.html" style="color:var(--mint)">Marker zum Ausdrucken</a>: damit merkt sich die App deinen Raum, und du musst ihn nicht jedes Mal neu abstecken.</p>
   <p style="font-size:14px">Läuft mit Chrome auf Android-Handys mit ARCore (z. B. Samsung A54). iPhone-Safari kann das noch nicht.</p>
 </div>
 
@@ -93,10 +94,14 @@ button:disabled{opacity:.4}
     <button id="brush" class="sec hide">Düse: 30 cm</button>
     <button id="clear" class="sec hide">Neu saugen</button>
     <button id="reset" class="sec hide">Fläche neu</button>
+    <button id="saveRoom" class="sec hide">Raum speichern</button>
+    <button id="loadRoom" class="sec hide">Raum laden</button>
+    <button id="markerCancel" class="sec hide">Abbrechen</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
 </div>
 
+<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -155,13 +160,14 @@ let hitOk = false;
 startBtn.onclick = async () => {
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
-      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay'], domOverlay:{root:hud}
+      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access'], domOverlay:{root:hud}
     });
   } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; return; }
   hud.classList.add('on');
   renderer.xr.setSession(session);
   const viewer = await session.requestReferenceSpace('viewer');
   hitSource = await session.requestHitTestSource({space: viewer});
+  camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
   session.addEventListener('select', onSelect);
   session.addEventListener('end', () => { hud.classList.remove('on'); hitSource = null; session = null; });
   if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
@@ -172,6 +178,7 @@ hud.addEventListener('beforexrselect', e => { if (e.target.closest('button')) e.
 
 // ---------- Ecken setzen ----------
 function onSelect(){
+  if (phase === 'marker') { markerTap(); return; }
   if (phase === 'clean' || !hitOk) return;
   if (floorY === null) floorY = hitPos.y;
   corners.push({x:hitPos.x, z:hitPos.z});
@@ -293,12 +300,16 @@ $('reset').onclick = () => {
 $('exit').onclick = () => testMode ? location.reload() : session && session.end();
 
 function updateUI(){
-  const clean = phase === 'clean';
-  for (const id of ['undo','done']) $(id).classList.toggle('hide', clean);
-  for (const id of ['mode','brush','clear','reset']) $(id).classList.toggle('hide', !clean);
+  const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
+  for (const id of ['undo','done']) $(id).classList.toggle('hide', !setup);
+  for (const id of ['mode','brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean);
+  $('loadRoom').classList.toggle('hide', marker || !savedRoom());
+  $('markerCancel').classList.toggle('hide', !marker);
   $('lvlrow').classList.toggle('hide', !clean);
   $('done').disabled = corners.length < 3;
-  if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
+  if (marker) statusEl.textContent = (camAccess || testMode ? 'Handy ruhig über den ausgedruckten Marker halten, bis er erkannt wird. ' : '')
+    + 'Oder: Ring auf die Mitte des Musters setzen und tippen, dann auf den Punkt über dem Pfeil.' + (floorY === null ? ' (Erst Boden suchen: Handy schwenken.)' : '');
+  else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
   else statusEl.textContent = 'Saugen bringt Level. Fahr mit dem Ring über ein Monster mit grünem Schild, um es zu besiegen.';
 }
@@ -325,13 +336,14 @@ function updateLevel(){
 
 // ---------- Monster (Grafiken aus „Pocket Dungeon Crawler“) ----------
 const MON_LEVELS = [2, 4, 7, 14];          // das letzte ist der große Boss
-const MON_HEIGHTS = [0.05, 0.06, 0.07, 0.12]; // Höhe in Metern
+const MON_HEIGHTS = [0.07, 0.084, 0.098, 0.168]; // Höhe in Metern
+const BASE_H = 0.01;                       // Sockelhöhe
 let monsters = [], chest = null;
 let lastBlock = -1e9;
 const texLoader = new THREE.TextureLoader();
 function loadTex(name){ const t = texLoader.load('assets/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
-const TEX = {skel: loadTex('skelett'), dead: loadTex('skelett_besiegt'), chest: loadTex('truhe')};
-const ASPECT = {skel: 445/512, dead: 384/238, chest: 384/298};
+const TEX = {skel: loadTex('skelett'), dead: loadTex('skelett_besiegt'), chest: loadTex('truhe'), hero: loadTex('held')};
+const ASPECT = {skel: 445/512, dead: 384/238, chest: 384/298, hero: 400/377};
 
 // Aufrechtes Bild, Fußpunkt unten in der Mitte; dreht sich später nur um die Hochachse zur Kamera
 function standee(key, h, color = 0xffffff){
@@ -341,16 +353,27 @@ function standee(key, h, color = 0xffffff){
   const mesh = new THREE.Mesh(geo, mat); mesh.userData.w = w; return mesh;
 }
 
+// Runder Sockel wie bei Tabletop-Figuren, mit farbigem Rand
+function makeBase(r, rimColor){
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, BASE_H, 32), new THREE.MeshStandardMaterial({color:0x2b2f38, roughness:.8}));
+  disc.position.y = BASE_H / 2; g.add(disc);
+  const rim = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:rimColor}));
+  rim.position.y = BASE_H + 0.0005; g.add(rim);
+  g.userData.rim = rim; return g;
+}
+
 function makeMonster(lv, h, boss){
   const g = new THREE.Group();
-  const body = standee('skel', h, boss ? 0xffb4a8 : 0xffffff); g.add(body);
+  const body = standee('skel', h, boss ? 0xffb4a8 : 0xffffff); body.position.y = BASE_H; g.add(body);
+  const base = makeBase(body.userData.w * 0.5, 0xff6b5a); scene.add(base);
   // Level-Schild über dem Monster
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const tex = new THREE.CanvasTexture(cv);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true}));
   label.renderOrder = 20; label.scale.set(0.12, 0.06, 1); scene.add(label);
   scene.add(g);
-  const m = {g, body, label, cv, tex, lv, h, w: body.userData.w, boss, base:new THREE.Vector3(), alive:true, lungeT:-1e9, dieT:-1e9, corpse:null};
+  const m = {g, body, sockel: base, label, cv, tex, lv, h, w: body.userData.w, boss, base:new THREE.Vector3(), alive:true, lungeT:-1e9, dieT:-1e9, corpse:null};
   drawLabel(m); return m;
 }
 function drawLabel(m){
@@ -362,9 +385,10 @@ function drawLabel(m){
   c.font = '800 64px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText((m.boss ? 'Boss ' : 'Lv ') + m.lv, 128, 66);
   m.tex.needsUpdate = true;
+  if (m.sockel) m.sockel.userData.rim.material.color.set(m.alive === false ? 0x555a66 : ok ? 0x3ee6a0 : 0xff6b5a);
 }
 function removeMonsters(){
-  for (const m of monsters) { scene.remove(m.g); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
+  for (const m of monsters) { scene.remove(m.g); scene.remove(m.sockel); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
   monsters = [];
   if (chest) { scene.remove(chest.g); chest = null; }
 }
@@ -387,7 +411,7 @@ function spawnMonsters(){
   for (let k = 0; k < MON_LEVELS.length; k++) {
     const p = randomSpot(pos, 0.8); pos.push(p);
     const m = makeMonster(MON_LEVELS[k], MON_HEIGHTS[k], k === MON_LEVELS.length - 1);
-    m.base.set(p.x, floorY, p.z); m.g.position.copy(m.base);
+    m.base.set(p.x, floorY, p.z); m.sockel.position.copy(m.base); m.g.position.copy(m.base);
     monsters.push(m);
   }
   level = 0; updateLevel();
@@ -408,7 +432,7 @@ function touchMonsters(x, z){
     if (Math.hypot(m.base.x - x, m.base.z - z) > m.w / 2 + brushR) continue;
     if (level >= m.lv) {
       m.alive = false; m.dieT = now; kills++;
-      m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.visible = false; scene.add(m.corpse);
+      m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; scene.add(m.corpse); drawLabel(m);
       floatText('Besiegt! +1 Level', 'up'); buzz(60);
       updateLevel();
       const left = monsters.filter(n => n.alive).length;
@@ -473,7 +497,7 @@ function animateMonsters(){
     m.g.position.set(m.base.x + toCam.x * lunge * m.h, m.base.y + hop + lunge * 0.4 * m.h, m.base.z + toCam.z * lunge * m.h);
     face(m.g);
     m.body.material.color.set(lunge > 0 ? 0xff4030 : (m.boss ? 0xffb4a8 : 0xffffff));
-    m.label.position.set(m.base.x, m.base.y + m.h + 0.05, m.base.z);
+    m.label.position.set(m.base.x, m.base.y + BASE_H + m.h + 0.05, m.base.z);
   }
   if (chest) {
     chest.g.lookAt(camPos.x, chest.g.position.y, camPos.z);
@@ -483,6 +507,134 @@ function animateMonsters(){
       chest.g.scale.setScalar(k < 1 ? 1 + k : 0);
     } else chest.g.position.y = chest.base.y + Math.abs(Math.sin(now / 300)) * 0.01;
   }
+}
+
+// ---------- Marker: Raum speichern und wieder laden ----------
+// Ein ausgedrucktes QR-Muster (marker.html) liegt fest auf dem Boden. Die Ecken werden relativ
+// zu seiner Mitte und Pfeilrichtung im Handy gespeichert (localStorage).
+const MARKER_TEXT = 'SAUG-AR-MARKER-1', ROOM_KEY = 'saugArRaum1';
+let markerMode = null, manualPts = [], camAccess = false, glBinding = null, camFb = null, scanN = 0;
+function savedRoom(){ try { return JSON.parse(localStorage.getItem(ROOM_KEY)); } catch(e) { return null; } }
+
+function startMarker(mode){
+  markerMode = mode; manualPts = []; scanN = 0;
+  phase = 'marker'; nozzle.visible = false; updateUI();
+  if (testMode) testMarkerView(true);
+}
+$('saveRoom').onclick = () => startMarker('save');
+$('loadRoom').onclick = () => startMarker('load');
+$('markerCancel').onclick = () => { markerMode = null; phase = grid ? 'clean' : (corners.length ? 'corners' : 'search'); if (testMode) testMarkerView(false); updateUI(); };
+
+// Ergebnis: Mitte (x,z) und Vorwärtsrichtung (fx,fz) des Markers auf dem Boden
+function markerFound(cx, cz, fx, fz){
+  const len = Math.hypot(fx, fz); if (len < 1e-6) return;
+  fx /= len; fz /= len; const rx = -fz, rz = fx;
+  const mode = markerMode; markerMode = null;
+  if (testMode) testMarkerView(false);
+  if (mode === 'save') {
+    const pts = corners.map(c => ({u: (c.x - cx) * fx + (c.z - cz) * fz, v: (c.x - cx) * rx + (c.z - cz) * rz}));
+    localStorage.setItem(ROOM_KEY, JSON.stringify({corners: pts, saved: Date.now()}));
+    phase = 'clean'; updateUI();
+    floatText('Raum gespeichert', 'up'); buzz(80);
+    statusEl.textContent = 'Raum gespeichert. Beim nächsten Mal: „Raum laden“ und den Marker scannen.';
+    return;
+  }
+  const room = savedRoom(); if (!room) return;
+  const fy = floorY;
+  if (grid || corners.length) $('reset').onclick();
+  floorY = fy;
+  corners = room.corners.map(p => ({x: cx + p.u * fx + p.v * rx, z: cz + p.u * fz + p.v * rz}));
+  for (const c of corners) {
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
+    dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
+  }
+  drawOutline(); $('done').onclick(); updatePct();
+  floatText('Raum geladen', 'up'); buzz(80);
+}
+
+// Ersatz ohne Erkennung: erst Mitte des Musters antippen, dann den Punkt über dem Pfeil
+function markerTap(){
+  if (!hitOk) return;
+  if (floorY === null) floorY = hitPos.y;
+  manualPts.push({x: hitPos.x, z: hitPos.z});
+  if (manualPts.length === 1) { statusEl.textContent = 'Mitte gemerkt. Jetzt auf den schwarzen Punkt über dem Pfeil tippen.'; return; }
+  const [a, b] = manualPts; manualPts = [];
+  markerFound(a.x, a.z, b.x - a.x, b.z - a.z);
+}
+
+// QR im Bild suchen. rgba: Bildzeilen von unten nach oben (wie readPixels), Größe w×h.
+// proj/world: Projektions- und Weltmatrix der Kamera, die das Bild aufgenommen hat.
+const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+let flipBuf = null;
+function scanImage(rgba, w, h, proj, world){
+  if (!window.jsQR || floorY === null) return;
+  if (!flipBuf || flipBuf.length !== rgba.length) flipBuf = new Uint8ClampedArray(rgba.length);
+  const row = w * 4;
+  for (let y = 0; y < h; y++) flipBuf.set(rgba.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+  const code = jsQR(flipBuf, w, h, {inversionAttempts: 'dontInvert'});
+  if (!code || code.data !== MARKER_TEXT) return;
+  _m.copy(proj).invert(); _w.copy(world);
+  const floorPt = p => {                     // Bildpunkt -> Strahl -> Schnitt mit dem Boden
+    const nx = (p.x + .5) / w * 2 - 1, ny = 1 - (p.y + .5) / h * 2;
+    _a.set(nx, ny, -1).applyMatrix4(_m).applyMatrix4(_w);
+    _b.set(nx, ny, 1).applyMatrix4(_m).applyMatrix4(_w);
+    const d = _b.sub(_a); if (Math.abs(d.y) < 1e-6) return null;
+    const s = (floorY - _a.y) / d.y; if (s <= 0) return null;
+    return {x: _a.x + d.x * s, z: _a.z + d.z * s};
+  };
+  const L = code.location;
+  const tl = floorPt(L.topLeftCorner), tr = floorPt(L.topRightCorner), bl = floorPt(L.bottomLeftCorner), br = floorPt(L.bottomRightCorner);
+  if (!tl || !tr || !bl || !br) return;
+  const cx = (tl.x + tr.x + bl.x + br.x) / 4, cz = (tl.z + tr.z + bl.z + br.z) / 4;
+  const size = (Math.hypot(tr.x - tl.x, tr.z - tl.z) + Math.hypot(br.x - bl.x, br.z - bl.z)) / 2;
+  if (size < 0.08 || size > 0.3) return;     // ausgedruckt ca. 15 cm, sonst Fehlerkennung
+  console.log('Marker erkannt', cx.toFixed(3), cz.toFixed(3), 'Größe', size.toFixed(3));
+  markerFound(cx, cz, (tl.x + tr.x - bl.x - br.x) / 2, (tl.z + tr.z - bl.z - br.z) / 2);
+}
+
+// Kamerabild aus WebXR („camera-access“) lesen, etwa alle 20 Bilder
+function scanXRCamera(frame){
+  if (!camAccess || ++scanN % 20) return;
+  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+  const view = pose && pose.views[0];
+  if (!view || !view.camera) return;
+  const gl = renderer.getContext();
+  if (!glBinding) glBinding = new XRWebGLBinding(session, gl);
+  const tex = glBinding.getCameraImage(view.camera); if (!tex) return;
+  const w = view.camera.width, h = view.camera.height;
+  if (!camFb) camFb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, camFb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const px = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  renderer.resetState();
+  scanImage(px, w, h, _m.fromArray(view.projectionMatrix).clone(), new THREE.Matrix4().fromArray(view.transform.matrix));
+}
+
+// Test ohne AR: Marker liegt zufällig auf dem Boden, Kamera schaut von schräg oben drauf
+let testMarker = null;
+const savedCam = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
+function testMarkerView(on){
+  if (!testMarker) {
+    const t = texLoader.load('assets/marker.png'); t.colorSpace = THREE.SRGBColorSpace; 
+    const s = 0.15 * 37 / 29;               // 15 cm Muster + weißer Rand
+    testMarker = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t}));
+    testMarker.position.set((Math.random() - .5) * 1.4, 0.006, -0.6 - Math.random() * 1.2);
+    testMarker.rotation.y = Math.random() * Math.PI * 2; scene.add(testMarker);
+    console.log('Testmarker', testMarker.position.x.toFixed(3), testMarker.position.z.toFixed(3), 'Drehung', testMarker.rotation.y.toFixed(3));
+  }
+  if (on) { savedCam.p.copy(camera.position); savedCam.q.copy(camera.quaternion);
+    camera.position.set(testMarker.position.x + 0.05, 0.6, testMarker.position.z + 0.25); camera.lookAt(testMarker.position); }
+  else { camera.position.copy(savedCam.p); camera.quaternion.copy(savedCam.q); }
+}
+function scanTestCanvas(){
+  if (++scanN % 20) return;
+  const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+  const px = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  scanImage(px, w, h, camera.projectionMatrix, camera.matrixWorld);
 }
 
 // ---------- Test ohne AR (Maus = Düse) ----------
@@ -502,12 +654,23 @@ $('test').onclick = () => {
 };
 function nozzleAt(x, z, t){ paint(x, z, t); touchMonsters(x, z); }
 
+// Held-Figur steht auf Sockel in der Mitte des Düsenrings und schaut zur Kamera
+const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
+{ const fig = standee('hero', 0.11); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035, 0xffc04a)); }
+function updateHero(){
+  hero.visible = nozzle.visible && phase === 'clean';
+  if (!hero.visible) return;
+  hero.position.set(nozzle.position.x, floorY, nozzle.position.z);
+  viewCam().getWorldPosition(camPos);
+  hero.lookAt(camPos.x, hero.position.y, camPos.z);
+}
+
 // ---------- Schleife ----------
 let now = 0;
 const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Quaternion();
 renderer.setAnimationLoop((t, frame) => {
   now = t;
-  if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean')) {
+  if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
     if (phase !== 'clean') {
@@ -523,6 +686,7 @@ renderer.setAnimationLoop((t, frame) => {
       }
       reticle.visible = hitOk;
       if (hitOk) reticle.position.copy(hitPos);
+      if (phase === 'marker') { if (hitOk && floorY === null) { floorY = hitPos.y; updateUI(); } scanXRCamera(frame); }
       if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen.';
     } else {
       const cam = renderer.xr.getCamera();
@@ -538,8 +702,10 @@ renderer.setAnimationLoop((t, frame) => {
     }
   } else if (!testMode) reticle.visible = false;
   animateMonsters();
+  updateHero();
   updateArrow();
   renderer.render(scene, camera);
+  if (testMode && phase === 'marker') scanTestCanvas();
 });
 
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });

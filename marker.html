@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saug-AR Marker zum Ausdrucken</title>
+<style>
+@page{size:A4 portrait;margin:12mm}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#fff}
+.sheet{width:186mm;margin:0 auto;text-align:center;padding-top:6mm}
+.hint{max-width:560px;margin:0 auto 6mm;text-align:left;font-size:14px;color:#333}
+.tip{width:10mm;height:10mm;border-radius:50%;background:#111;margin:0 auto}
+.arrow{width:0;height:0;border-left:14mm solid transparent;border-right:14mm solid transparent;border-bottom:22mm solid #111;margin:3mm auto 0}
+.stem{width:8mm;height:20mm;background:#111;margin:0 auto 8mm}
+.qr{width:150mm;height:150mm;margin:0 auto;padding:12mm;background:#fff;position:relative}
+.qr img{width:150mm;height:150mm;display:block}
+.label{margin-top:4mm;font-weight:700;font-size:18px}
+@media print{.hint,.noprint{display:none}}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:12px;border:0;background:#3ee6a0;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="hint">
+    <p><b>So gehts:</b> Diese Seite auf A4 ausdrucken (100 %, nicht „an Seite anpassen“). Das Blatt flach auf den Boden legen oder festkleben, immer an dieselbe Stelle und gleich herum. Dann in der App bei abgesteckter Fläche „Raum speichern“ tippen und das Handy über das Blatt halten. Später mit „Raum laden“ dasselbe Blatt scannen.</p>
+    <p>Falls die automatische Erkennung nicht klappt: erst auf die Mitte des Musters tippen, dann auf den schwarzen Punkt über dem Pfeil.</p>
+    <button class="noprint" onclick="print()">Drucken</button>
+  </div>
+  <div class="tip"></div>
+  <div class="arrow"></div>
+  <div class="stem"></div>
+  <div class="qr"><img src="assets/marker.svg" alt="Marker"></div>
+  <div class="label">Saug-AR Raum-Marker · Pfeil zeigt nach vorn</div>
+</div>
+</body>
+</html>
