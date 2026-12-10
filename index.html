@@ -317,6 +317,7 @@ function updateLevel(){
 }
 
 // ---------- Monster ----------
+const MON_SCALE = 0.1;             // Monstergröße (1 = ca. 50 cm breit, 0.1 = ca. 5 cm)
 const MON_LEVELS = [2, 4, 7, 14];          // das letzte ist der große Boss
 const MON_COLORS = [0x8a7f99, 0x7f9978, 0x99857a, 0x5a4a6e];
 let monsters = [];
@@ -346,7 +347,7 @@ function makeMonster(lv, color, size){
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const tex = new THREE.CanvasTexture(cv);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true}));
-  label.renderOrder = 20; label.scale.set(0.36, 0.18, 1); scene.add(label);
+  label.renderOrder = 20; label.scale.set(0.16, 0.08, 1); scene.add(label);
   scene.add(g);
   const m = {g, bodyMat, label, cv, tex, lv, size, base:new THREE.Vector3(), alive:true, hitT:-1e9, lungeT:-1e9, dieT:-1e9};
   drawLabel(m); return m;
@@ -377,11 +378,11 @@ function spawnMonsters(){
       const x = grid.minX + (i % grid.cols + .5) * CELL, z = grid.minZ + ((i / grid.cols | 0) + .5) * CELL;
       let d = 1e9; for (const p of pos) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
       if (d > bestD) { bestD = d; best = {x, z}; }
-      if (d > 1.0) break;
+      if (d > 0.8) break;
     }
     pos.push(best);
     const boss = k === MON_LEVELS.length - 1;
-    const m = makeMonster(MON_LEVELS[k], MON_COLORS[k], boss ? 1.6 : 0.8 + k * 0.1);
+    const m = makeMonster(MON_LEVELS[k], MON_COLORS[k], (boss ? 1.6 : 0.8 + k * 0.1) * MON_SCALE);
     m.base.set(best.x, floorY, best.z); m.g.position.copy(m.base);
     monsters.push(m);
   }
@@ -422,17 +423,17 @@ function animateMonsters(){
     const dt = (now - m.dieT) / 1000;
     if (!m.alive) {                          // besiegt: dreht sich, schrumpft, verschwindet
       const k = Math.max(0, 1 - dt / 0.8);
-      m.g.scale.setScalar(m.size * k); m.g.rotation.y += 0.35; m.g.position.y = m.base.y + (1 - k) * 0.3;
+      m.g.scale.setScalar(m.size * k); m.g.rotation.y += 0.35; m.g.position.y = m.base.y + (1 - k) * 3 * m.size;
       m.label.visible = false; m.g.visible = k > 0;
       continue;
     }
     const toCam = new THREE.Vector3(camPos.x - m.base.x, 0, camPos.z - m.base.z).normalize();
     const lt = (now - m.lungeT) / 450;       // abwehren: Sprung nach vorn und zurück
-    const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) * 0.3 : 0;
+    const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) * 1.5 * m.size : 0;
     const bob = Math.abs(Math.sin(now / 260 + m.lv)) * 0.04 * m.size;
     m.g.position.set(m.base.x + toCam.x * lunge, m.base.y + bob + lunge * 0.1, m.base.z + toCam.z * lunge);
     m.g.lookAt(camPos.x, m.g.position.y, camPos.z);
-    m.label.position.set(m.base.x, m.base.y + 0.55 * m.size + 0.18, m.base.z);
+    m.label.position.set(m.base.x, m.base.y + 0.55 * m.size + 0.07, m.base.z);
   }
 }
 
