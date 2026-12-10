@@ -36,28 +36,69 @@ button:disabled{opacity:.4}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 #bottom button{flex:1 1 40%}
 .hide{display:none!important}
+.hprow{display:flex;justify-content:space-between;font-size:15px;margin-top:4px}
+.hp{height:12px;border-radius:6px;background:#26364f;overflow:hidden;margin:3px 0 6px}
+.hp i{display:block;height:100%;width:100%;background:var(--mint);transition:width .3s}
+.hp.mon i{background:var(--coral)}
+#card{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:var(--panel);border-radius:18px;padding:18px;pointer-events:auto;max-width:460px;margin:0 auto}
+#card h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+#card .big{font-size:56px;font-weight:800;color:var(--mint);line-height:1}
+#card table{width:100%;border-collapse:collapse;margin:10px 0;font-size:16px}
+#card td{padding:3px 0}#card td+td{text-align:right;font-weight:700}
+#card p{margin:6px 0;color:#c7d3e6;font-size:15px}
+#card .btns{display:flex;gap:8px;margin-top:10px}#card .btns button{flex:1}
+#floats{position:absolute;left:0;right:0;top:38%;text-align:center;pointer-events:none}
+.fl{position:absolute;left:0;right:0;font-size:40px;font-weight:800;text-shadow:0 2px 6px #000;animation:up 1.1s ease-out forwards}
+.fl.mon{color:#fff}.fl.hero{color:var(--coral);top:120px}
+@keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
+#flash{position:absolute;inset:0;box-shadow:inset 0 0 90px 30px rgba(255,60,40,.85);opacity:0;transition:opacity .4s}
+#flash.on{opacity:1;transition:none}
+#test{width:100%}
 </style>
 </head>
 <body>
 <div id="intro">
   <h1>Saug-AR Prototyp</h1>
-  <p>Test für Schritt 1: Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün, über die du gefahren bist.</p>
+  <p>Test für Schritt 2: Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün. Aus deiner Saugleistung wird die Stärke deines Helden, und der kämpft danach gegen ein Staubmonster.</p>
   <ol>
     <li>Auf „AR starten“ tippen und Kamera erlauben.</li>
     <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
     <li>Ring auf eine Raumecke setzen und auf den Bildschirm tippen. So alle Ecken antippen, dann „Fläche fertig“.</li>
-    <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen.</li>
+    <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün und zählt als gründlich.</li>
+    <li>„Fertig gesaugt“ tippen: Du siehst deinen Helden. Dann „Kampf beginnen“ und mit „Zuschlagen“ gegen den Staubgolem kämpfen.</li>
   </ol>
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
+  <button id="test" class="sec">Nur den Kampf ohne AR testen</button>
   <p style="font-size:14px">Läuft mit Chrome auf Android-Handys mit ARCore (z. B. Samsung A54). iPhone-Safari kann das noch nicht.</p>
 </div>
 
 <div id="hud">
   <div id="top">
-    <div id="pctrow"><span id="pct">–</span><span id="area"></span></div>
-    <div id="bar"><i id="barfill"></i></div>
+    <div id="cleanbox">
+      <div id="pctrow"><span id="pct">–</span><span id="area"></span></div>
+      <div id="bar"><i id="barfill"></i></div>
+    </div>
+    <div id="fightbox" class="hide">
+      <div class="hprow"><b>Saugritter</b><span id="heroHpTxt"></span></div><div class="hp"><i id="heroHp"></i></div>
+      <div class="hprow"><b>Staubgolem</b><span id="monHpTxt"></span></div><div class="hp mon"><i id="monHp"></i></div>
+    </div>
     <div id="status">Handy langsam schwenken, bis der Ring auf dem Boden liegt.</div>
+  </div>
+  <div id="flash"></div>
+  <div id="floats"></div>
+  <div id="card" class="hide">
+    <div style="color:#c7d3e6;font-size:14px">Dein Held</div>
+    <h2>Der Saugritter</h2>
+    <div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="cStr">0</span><span>Stärke</span></div>
+    <table>
+      <tr><td>Gesaugte Fläche</td><td id="cArea"></td></tr>
+      <tr><td>Gründlichkeit (2× gesaugt)</td><td id="cThor"></td></tr>
+      <tr><td>Angriff pro Schlag</td><td id="cAtk"></td></tr>
+      <tr><td>Lebenspunkte</td><td id="cHp"></td></tr>
+    </table>
+    <p id="cHint"></p>
+    <div class="btns"><button id="cBack" class="sec">Weiter saugen</button><button id="cFight">Kampf beginnen</button></div>
   </div>
   <div id="bottom">
     <button id="undo" class="sec">Ecke zurück</button>
@@ -66,6 +107,10 @@ button:disabled{opacity:.4}
     <button id="brush" class="sec hide">Düse: 30 cm</button>
     <button id="clear" class="sec hide">Neu saugen</button>
     <button id="reset" class="sec hide">Fläche neu</button>
+    <button id="finish" class="hide">Fertig gesaugt</button>
+    <button id="hit" class="hide" style="flex-basis:100%;font-size:22px;min-height:64px">Zuschlagen</button>
+    <button id="again" class="hide">Nochmal kämpfen</button>
+    <button id="backClean" class="sec hide">Weiter saugen</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
 </div>
@@ -87,6 +132,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.01, 30);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 3, 2); scene.add(sun);
 
 function ring(r1, r2, color){
   const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI/2),
@@ -102,10 +148,12 @@ let outline = null;
 
 // ---------- Zustand ----------
 const CELL = 0.05;          // Rastergröße 5 cm
-let phase = 'search';       // search -> corners -> clean
+let phase = 'search';       // search -> corners -> clean -> hero -> fight -> end
 let floorY = null;
 let corners = [];           // {x,z}
-let grid = null;            // {minX,minZ,cols,rows,inside,painted,total,done,tex,ctx,img,mesh}
+let grid = null;            // {minX,minZ,cols,rows,inside,painted,passes,seen,total,done,thor,tex,ctx,img,mesh}
+const PASS_GAP = 700;       // ms: so lange weg, dann zählt das nächste Drüberfahren als neuer Durchgang
+let testMode = false;
 let brushR = 0.15;          // Radius = halbe Düsenbreite
 let aimMode = 'look';       // 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
 let hitSource = null, session = null;
@@ -184,6 +232,7 @@ $('done').onclick = () => {
   const cols = Math.max(1, Math.ceil((Math.max(...xs) - minX) / CELL));
   const rows = Math.max(1, Math.ceil((Math.max(...zs) - minZ) / CELL));
   const inside = new Uint8Array(cols * rows), painted = new Uint8Array(cols * rows);
+  const passes = new Uint8Array(cols * rows), seen = new Float64Array(cols * rows).fill(-1e9);
   let total = 0;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
     if (inPoly(minX + (c + .5) * CELL, minZ + (r + .5) * CELL)) { inside[r*cols+c] = 1; total++; }
@@ -196,7 +245,7 @@ $('done').onclick = () => {
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
   mesh.position.set(minX + cols*CELL/2, floorY + 0.001, minZ + rows*CELL/2);
   scene.add(mesh);
-  grid = {minX, minZ, cols, rows, inside, painted, total, done:0, tex, ctx, img, mesh};
+  grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, tex, ctx, img, mesh};
   for (let i = 0; i < inside.length; i++) setPixel(i);
   ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
   phase = 'clean'; reticle.visible = false; updateUI();
@@ -207,21 +256,26 @@ function setPixel(i){
   const c = i % grid.cols, r = (i / grid.cols) | 0;
   const p = (r * grid.cols + c) * 4, d = grid.img.data;
   if (!grid.inside[i]) { d[p+3] = 0; return; }
-  if (grid.painted[i]) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
+  if (grid.passes[i] >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
+  else if (grid.painted[i]) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
   else { d[p]=255; d[p+1]=107; d[p+2]=90; d[p+3]=70; }
 }
 
-function paint(x, z){
+function paint(x, z, t){
   const g = grid, rc = Math.ceil(brushR / CELL);
   const cc = Math.floor((x - g.minX) / CELL), cr = Math.floor((z - g.minZ) / CELL);
   let changed = false;
   for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) {
     if (r < 0 || c < 0 || r >= g.rows || c >= g.cols) continue;
     const i = r * g.cols + c;
-    if (!g.inside[i] || g.painted[i]) continue;
+    if (!g.inside[i]) continue;
     const dx = g.minX + (c + .5) * CELL - x, dz = g.minZ + (r + .5) * CELL - z;
     if (dx*dx + dz*dz > brushR*brushR) continue;
-    g.painted[i] = 1; g.done++; setPixel(i); changed = true;
+    const fresh = t - g.seen[i] > PASS_GAP; g.seen[i] = t;
+    if (!fresh || g.passes[i] >= 2) continue;
+    g.passes[i]++;
+    if (g.passes[i] === 1) { g.painted[i] = 1; g.done++; } else g.thor++;
+    setPixel(i); changed = true;
   }
   if (changed) { g.ctx.putImageData(g.img, 0, 0); g.tex.needsUpdate = true; updatePct(); }
 }
@@ -230,7 +284,7 @@ function updatePct(){
   const p = grid ? grid.done / grid.total * 100 : 0;
   $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
   $('barfill').style.width = p + '%';
-  if (grid) $('area').textContent = (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² gesaugt';
+  if (grid) $('area').textContent = (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² · gründlich ' + Math.floor(grid.thor / grid.total * 100) + ' %';
 }
 
 $('mode').onclick = () => {
@@ -245,7 +299,7 @@ $('brush').onclick = () => {
 };
 $('clear').onclick = () => {
   if (!grid) return;
-  grid.painted.fill(0); grid.done = 0;
+  grid.painted.fill(0); grid.passes.fill(0); grid.seen.fill(-1e9); grid.done = 0; grid.thor = 0;
   for (let i = 0; i < grid.inside.length; i++) setPixel(i);
   grid.ctx.putImageData(grid.img, 0, 0); grid.tex.needsUpdate = true; updatePct();
 };
@@ -254,22 +308,183 @@ $('reset').onclick = () => {
   corners = []; cornerGroup.clear(); floorY = null; drawOutline();
   phase = 'search'; nozzle.visible = false; updateUI(); updatePct();
 };
-$('exit').onclick = () => session && session.end();
+$('exit').onclick = () => testMode ? location.reload() : session && session.end();
 
+const BUTTONS = {search:['undo','done'], corners:['undo','done'], clean:['mode','brush','clear','reset','finish'],
+                 hero:[], fight:['hit'], end:['again','backClean']};
 function updateUI(){
-  const clean = phase === 'clean';
-  for (const id of ['undo','done']) $(id).classList.toggle('hide', clean);
-  for (const id of ['mode','brush','clear','reset']) $(id).classList.toggle('hide', !clean);
+  const show = BUTTONS[phase];
+  for (const id of ['undo','done','mode','brush','clear','reset','finish','hit','again','backClean'])
+    $(id).classList.toggle('hide', !show.includes(id));
+  $('cleanbox').classList.toggle('hide', phase === 'fight' || phase === 'end');
+  $('fightbox').classList.toggle('hide', !(phase === 'fight' || phase === 'end'));
+  $('card').classList.toggle('hide', phase !== 'hero');
+  $('top').classList.toggle('hide', phase === 'hero');
   $('done').disabled = corners.length < 3;
+  if (phase === 'hero' || phase === 'fight' || phase === 'end') return;
   if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
   else statusEl.textContent = 'Los gehts: Den grünen Ring über die rote Fläche führen.';
 }
 
+// ---------- Held ----------
+// Stärke 0–100: 70 % zählt die gesaugte Fläche, 30 % die Gründlichkeit (Anteil 2× gesaugt)
+let heroStats = null;
+function calcHero(){
+  const area = testMode ? 60 : (grid ? grid.done / grid.total * 100 : 0);
+  const thor = testMode ? 25 : (grid ? grid.thor / grid.total * 100 : 0);
+  const str = Math.round(area * 0.7 + thor * 0.3);
+  return {area, thor, str, atk: 3 + Math.round(str / 8), hp: 20 + Math.round(str * 0.4)};
+}
+$('finish').onclick = showHero;
+function showHero(){
+  heroStats = calcHero();
+  const h = heroStats;
+  $('cStr').textContent = h.str;
+  $('cArea').textContent = Math.floor(h.area) + ' %';
+  $('cThor').textContent = Math.floor(h.thor) + ' %';
+  $('cAtk').textContent = (h.atk - 1) + '–' + (h.atk + 2);
+  $('cHp').textContent = h.hp;
+  $('cHint').textContent = h.str >= 70 ? 'Ein starker Held. Der Staubgolem hat schlechte Karten.'
+    : h.str >= 45 ? 'Das könnte knapp werden. Mehr Fläche und zweimal drübersaugen macht dich stärker.'
+    : 'Noch ziemlich schwach. Saug weiter, sonst wird es schwer gegen den Staubgolem.';
+  $('cBack').classList.toggle('hide', testMode);
+  nozzle.visible = false; phase = 'hero'; updateUI();
+  statusEl.textContent = '';
+}
+$('cBack').onclick = () => backToClean();
+$('backClean').onclick = () => backToClean();
+function backToClean(){
+  if (testMode) { location.reload(); return; }
+  monster.visible = false; phase = 'clean'; updateUI();
+}
+
+// ---------- Monster ----------
+const MON_HP = 60;
+const monster = new THREE.Group(); monster.visible = false; scene.add(monster);
+const bodyMat = new THREE.MeshStandardMaterial({color:0x8a7f99, roughness:1, flatShading:true});
+{
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), bodyMat);
+  body.scale.set(1, 0.85, 1); body.position.y = 0.22; monster.add(body);
+  for (let i = 0; i < 14; i++) {           // Staubflusen, nicht vor dem Gesicht
+    const a = Math.PI * (0.15 + Math.random() * 1.7) + Math.PI / 2;
+    const l = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06 + Math.random() * 0.05, 0), bodyMat);
+    l.position.set(Math.cos(a) * 0.22, 0.05 + Math.random() * 0.35, Math.sin(a) * 0.22); monster.add(l);
+  }
+  const white = new THREE.MeshStandardMaterial({color:0xffffff}), black = new THREE.MeshBasicMaterial({color:0x111111});
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), white); eye.position.set(sx * 0.085, 0.3, 0.19); monster.add(eye);
+    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 8), black); pup.position.set(sx * 0.08, 0.3, 0.24); monster.add(pup);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.02), black);
+    brow.position.set(sx * 0.085, 0.37, 0.22); brow.rotation.z = sx * 0.45; monster.add(brow);
+    const arm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), bodyMat); arm.position.set(sx * 0.29, 0.2, 0.05); monster.add(arm);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), black); mouth.position.set(0, 0.18, 0.235); monster.add(mouth);
+}
+const monBase = new THREE.Vector3();
+let hitT = -1e9, lungeT = -1e9, dieT = -1e9, now = 0;
+
+function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
+function placeMonster(){
+  const cam = viewCam();
+  cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
+  camDir.y = 0; if (camDir.lengthSq() < 1e-4) camDir.set(0, 0, -1); camDir.normalize();
+  monBase.set(camPos.x + camDir.x * 1.3, floorY ?? 0, camPos.z + camDir.z * 1.3);
+  monster.position.copy(monBase); monster.scale.setScalar(1); monster.rotation.set(0, 0, 0);
+  monster.visible = true; dieT = -1e9;
+}
+
+// ---------- Kampf ----------
+let hero = null, mon = null;
+$('cFight').onclick = startFight;
+$('again').onclick = startFight;
+function startFight(){
+  hero = {hp: heroStats.hp, max: heroStats.hp, atk: heroStats.atk};
+  mon = {hp: MON_HP, max: MON_HP};
+  placeMonster(); phase = 'fight'; updateUI(); updateHp();
+  $('hit').disabled = false;
+  statusEl.textContent = 'Ein Staubgolem! Tippe auf „Zuschlagen“.';
+}
+function updateHp(){
+  $('heroHp').style.width = hero.hp / hero.max * 100 + '%';
+  $('monHp').style.width = mon.hp / mon.max * 100 + '%';
+  $('heroHpTxt').textContent = hero.hp + ' / ' + hero.max;
+  $('monHpTxt').textContent = mon.hp + ' / ' + mon.max;
+}
+function floatText(txt, who){
+  const d = document.createElement('div'); d.className = 'fl ' + who; d.textContent = txt;
+  $('floats').appendChild(d); setTimeout(() => d.remove(), 1200);
+}
+$('hit').onclick = () => {
+  if (phase !== 'fight' || $('hit').disabled) return;
+  $('hit').disabled = true;
+  const crit = Math.random() < 0.15;
+  const dmg = (hero.atk - 1 + Math.floor(Math.random() * 4)) * (crit ? 2 : 1);
+  mon.hp = Math.max(0, mon.hp - dmg); hitT = now; updateHp();
+  floatText('−' + dmg + (crit ? ' Volltreffer!' : ''), 'mon');
+  if (mon.hp <= 0) { dieT = now; setTimeout(() => endFight(true), 900); return; }
+  statusEl.textContent = 'Treffer! Der Staubgolem holt aus …';
+  setTimeout(() => {
+    lungeT = now;
+    setTimeout(() => {
+      const md = 4 + Math.floor(Math.random() * 5);
+      hero.hp = Math.max(0, hero.hp - md); updateHp();
+      floatText('−' + md, 'hero');
+      $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 120);
+      if (navigator.vibrate) navigator.vibrate(120);
+      if (hero.hp <= 0) { setTimeout(() => endFight(false), 600); return; }
+      statusEl.textContent = 'Du bist dran: Zuschlagen!';
+      $('hit').disabled = false;
+    }, 250);
+  }, 600);
+};
+function endFight(won){
+  phase = 'end'; updateUI();
+  statusEl.textContent = won
+    ? 'Sieg! Der Staubgolem zerfällt zu Staub. Den saugst du am besten gleich weg.'
+    : 'Niederlage. Saug mehr Fläche und gründlicher, dann wird dein Held stärker.';
+  if (!won) monster.visible = true;
+}
+
+function animateMonster(){
+  if (!monster.visible) return;
+  const cam = viewCam(); cam.getWorldPosition(camPos);
+  const toCam = new THREE.Vector3(camPos.x - monBase.x, 0, camPos.z - monBase.z).normalize();
+  const dt = (now - dieT) / 1000;
+  if (dt >= 0 && dt < 5) {                 // besiegt: dreht sich, schrumpft, versinkt
+    const k = Math.max(0, 1 - dt / 0.9);
+    monster.scale.setScalar(k); monster.rotation.y += 0.3;
+    if (k === 0) monster.visible = false;
+    return;
+  }
+  const lt = (now - lungeT) / 450;         // Angriff: Sprung nach vorn und zurück
+  const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) * 0.45 : 0;
+  const bob = Math.abs(Math.sin(now / 260)) * 0.04;
+  monster.position.set(monBase.x + toCam.x * lunge, monBase.y + bob + lunge * 0.15, monBase.z + toCam.z * lunge);
+  monster.lookAt(camPos.x, monster.position.y, camPos.z);
+  const ht = (now - hitT) / 400;           // getroffen: rot aufleuchten und wackeln
+  if (ht >= 0 && ht < 1) {
+    bodyMat.emissive.setRGB(1 - ht, 0, 0);
+    const w = Math.sin(ht * 30) * 0.12 * (1 - ht);
+    monster.scale.set(1 + w, 1 - w, 1 + w);
+  } else { bodyMat.emissive.setRGB(0, 0, 0); monster.scale.setScalar(1); }
+}
+
+// ---------- Test ohne AR ----------
+$('test').onclick = () => {
+  testMode = true; floorY = 0;
+  $('intro').classList.add('hide'); hud.classList.add('on');
+  camera.position.set(0, 1.3, 0); camera.lookAt(0, 0.3, -1.3);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 40).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0x1d2c44}));
+  floor.position.set(0, 0, -1.3); scene.add(floor);
+  showHero();
+};
+
 // ---------- Schleife ----------
 const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Quaternion();
 renderer.setAnimationLoop((t, frame) => {
-  if (frame && hitSource) {
+  now = t;
+  if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
     if (phase !== 'clean') {
@@ -296,9 +511,10 @@ renderer.setAnimationLoop((t, frame) => {
         if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
       }
       nozzle.visible = ok;
-      if (ok) { nozzle.position.set(x, floorY + 0.004, z); paint(x, z); }
+      if (ok) { nozzle.position.set(x, floorY + 0.004, z); paint(x, z, t); }
     }
-  }
+  } else reticle.visible = false;
+  animateMonster();
   renderer.render(scene, camera);
 });
 
