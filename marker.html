@@ -24,13 +24,22 @@ button{font:inherit;font-weight:600;padding:10px 18px;border-radius:12px;border:
   <div class="hint">
     <p><b>So gehts:</b> Diese Seite auf A4 ausdrucken (100 %, nicht „an Seite anpassen“). Das Blatt flach auf den Boden legen oder festkleben, immer an dieselbe Stelle und gleich herum. Dann in der App bei abgesteckter Fläche „Raum speichern“ tippen und das Handy über das Blatt halten. Später mit „Raum laden“ dasselbe Blatt scannen.</p>
     <p>Falls die automatische Erkennung nicht klappt: erst auf die Mitte des Musters tippen, dann auf den schwarzen Punkt über dem Pfeil.</p>
-    <button class="noprint" onclick="print()">Drucken</button>
+    <p><b>Optional Marker 2:</b> Für eine genauere Ausrichtung einen zweiten Marker möglichst weit weg vom ersten (z. B. gegenüberliegende Ecke) fest hinlegen. Die Richtung von Marker 2 ist egal.</p>
+    <button class="noprint" onclick="print()">Drucken</button> <a class="noprint" id="other" href="marker.html?nr=2" style="color:#0a7a50;font-weight:600;margin-left:12px">Zu Marker 2</a>
   </div>
   <div class="tip"></div>
   <div class="arrow"></div>
   <div class="stem"></div>
-  <div class="qr"><img src="assets/marker.svg" alt="Marker"></div>
-  <div class="label">Saug-AR Raum-Marker · Pfeil zeigt nach vorn</div>
+  <div class="qr"><img id="qrimg" src="assets/marker.svg" alt="Marker"></div>
+  <div class="label" id="lbl">Saug-AR Marker 1 · Pfeil zeigt nach vorn</div>
 </div>
+<script>
+if (new URLSearchParams(location.search).get('nr') === '2') {
+  document.getElementById('qrimg').src = 'assets/marker2.svg';
+  document.getElementById('lbl').textContent = 'Saug-AR Marker 2';
+  const o = document.getElementById('other'); o.href = 'marker.html'; o.textContent = 'Zu Marker 1';
+  document.title = 'Saug-AR Marker 2 zum Ausdrucken';
+}
+</script>
 </body>
 </html>

@@ -34,6 +34,7 @@ button:disabled{opacity:.4}
 #bar{height:8px;border-radius:4px;background:#26364f;margin-top:8px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--mint)}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
+#bottom{transition:transform .4s}#bottom.lift{transform:translateY(-140px)}
 #bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
 .hide{display:none!important}
 .hprow{display:flex;justify-content:space-between;font-size:15px;margin-top:4px}
@@ -89,6 +90,7 @@ button:disabled{opacity:.4}
   <div id="flash"></div>
   <div id="floats"></div>
   <div id="bottom">
+    <button id="autoFloor" class="sec hide" disabled>Boden übernehmen</button>
     <button id="undo" class="sec">Ecke zurück</button>
     <button id="done" disabled>Fläche fertig</button>
     <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
@@ -97,6 +99,7 @@ button:disabled{opacity:.4}
     <button id="reset" class="sec hide">Fläche neu</button>
     <button id="saveRoom" class="sec hide">Raum speichern</button>
     <button id="loadRoom" class="sec hide">Raum laden</button>
+    <button id="markerDone" class="hide">Fertig</button>
     <button id="markerCancel" class="sec hide">Abbrechen</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
@@ -137,7 +140,7 @@ const lineMat = new THREE.LineBasicMaterial({color:0xffffff, depthTest:false});
 let outline = null;
 
 // ---------- Zustand ----------
-const CELL = 0.05;          // Rastergröße 5 cm
+const CELL = CFG.cellCm / 100; // Rastergröße (Standard 2,5 cm, einstellbar)
 let phase = 'search';       // search -> corners -> clean
 let floorY = null;
 let corners = [];           // {x,z}
@@ -163,14 +166,18 @@ let hitOk = false;
 startBtn.onclick = async () => {
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
-      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access'], domOverlay:{root:hud}
+      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access','plane-detection'], domOverlay:{root:hud}
     });
   } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; return; }
   hud.classList.add('on');
+  // Chrome zeigt beim Start unten einige Sekunden eine graue Vollbild-Meldung: Knöpfe solange höher
+  $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 7000);
   renderer.xr.setSession(session);
   const viewer = await session.requestReferenceSpace('viewer');
   hitSource = await session.requestHitTestSource({space: viewer});
   camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
+  planesOn = !!(session.enabledFeatures && session.enabledFeatures.includes('plane-detection'));
+  updateUI();
   session.addEventListener('select', onSelect);
   session.addEventListener('end', () => { hud.classList.remove('on'); hitSource = null; session = null; });
   if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
@@ -305,13 +312,14 @@ $('exit').onclick = () => testMode ? location.reload() : session && session.end(
 function updateUI(){
   const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
   for (const id of ['undo','done']) $(id).classList.toggle('hide', !setup);
+  $('autoFloor').classList.toggle('hide', !setup || !planesOn);
   for (const id of ['mode','brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean);
-  $('loadRoom').classList.toggle('hide', marker || !savedRoom());
-  $('markerCancel').classList.toggle('hide', !marker);
+  $('loadRoom').classList.toggle('hide', marker);
+  $('saveRoom').disabled = corners.length < 3;
+  for (const id of ['markerCancel','markerDone']) $(id).classList.toggle('hide', !marker);
   $('lvlrow').classList.toggle('hide', !clean);
   $('done').disabled = corners.length < 3;
-  if (marker) statusEl.textContent = (camAccess || testMode ? 'Handy ruhig über den ausgedruckten Marker halten, bis er erkannt wird. ' : '')
-    + 'Oder: Ring auf die Mitte des Musters setzen und tippen, dann auf den Punkt über dem Pfeil.' + (floorY === null ? ' (Erst Boden suchen: Handy schwenken.)' : '');
+  if (marker) markerStatus();
   else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
   else statusEl.textContent = 'Saugen bringt Level. Fahr mit dem Ring über ein Monster mit grünem Schild, um es zu besiegen.';
@@ -512,74 +520,166 @@ function animateMonsters(){
   }
 }
 
+// ---------- Boden automatisch (WebXR plane-detection, falls Chrome es anbietet) ----------
+// Nimmt die größte waagerechte erkannte Fläche auf Bodenhöhe als Raumfläche.
+let planesOn = false, floorPlane = null, wantAutoFloor = false, planeN = 0;
+$('autoFloor').onclick = () => { wantAutoFloor = true; };
+function polyArea(pts){ let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x + pts[i].x) * (pts[j].z - pts[i].z); return Math.abs(a / 2); }
+function checkPlanes(frame, ref){
+  if (!planesOn || !frame.detectedPlanes || (++planeN % 30 && !wantAutoFloor)) return;
+  let best = null;
+  frame.detectedPlanes.forEach(pl => {
+    if (pl.orientation && pl.orientation !== 'horizontal') return;
+    const pose = frame.getPose(pl.planeSpace, ref); if (!pose) return;
+    const m = new THREE.Matrix4().fromArray(pose.transform.matrix), v = new THREE.Vector3();
+    const pts = pl.polygon.map(p => { v.set(p.x, p.y, p.z).applyMatrix4(m); return {x: v.x, z: v.z, y: v.y}; });
+    if (pts.length < 3) return;
+    const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+    if (floorY !== null && Math.abs(y - floorY) > 0.15) return;
+    const area = polyArea(pts);
+    if (!best || y < best.y - 0.2 || (Math.abs(y - best.y) <= 0.2 && area > best.area)) best = {pts, y, area};
+  });
+  floorPlane = best;
+  $('autoFloor').disabled = !best;
+  $('autoFloor').textContent = best ? 'Boden übernehmen (' + best.area.toFixed(1).replace('.', ',') + ' m²)' : 'Boden übernehmen';
+  if (wantAutoFloor) {
+    wantAutoFloor = false;
+    if (!best) { floatText('Noch keine Bodenfläche erkannt', 'hero'); return; }
+    if (grid || corners.length) $('reset').onclick();
+    floorY = best.y;
+    corners = best.pts.map(p => ({x: p.x, z: p.z}));
+    drawOutline(); $('done').onclick();
+    floatText('Boden übernommen', 'up');
+  }
+}
+
 // ---------- Marker: Raum speichern und wieder laden ----------
-// Ein ausgedrucktes QR-Muster (marker.html) liegt fest auf dem Boden. Die Ecken werden relativ
-// zu seiner Mitte und Pfeilrichtung im Handy gespeichert (localStorage).
-const MARKER_TEXT = 'SAUG-AR-MARKER-1', ROOM_KEY = 'saugArRaum1';
+// Bis zu 3 ausgedruckte QR-Marker (marker.html, ?nr=2, ?nr=3) liegen fest auf dem Boden.
+// Gespeichert werden die Ecken und alle gesehenen Marker in einem gemeinsamen Raum-Koordinatensystem.
+// Laden: 1 Marker -> Lage aus seiner Mitte und Pfeilrichtung; 2–3 Marker -> Drehung und Lage
+// per Ausgleichsrechnung aus den Marker-Mitten (viel genauer, weil weit auseinander).
+const MARKER_TEXTS = ['SAUG-AR-MARKER-1', 'SAUG-AR-MARKER-2', 'SAUG-AR-MARKER-3'];
+const ROOM_KEY = 'saugArRaum2';
+const HITS_NEEDED = 3;                      // so oft muss ein Marker erkannt werden (wird gemittelt)
 let markerMode = null, manualPts = [], camAccess = false, glBinding = null, camFb = null, scanN = 0;
-function savedRoom(){ try { return JSON.parse(localStorage.getItem(ROOM_KEY)); } catch(e) { return null; } }
+let seen = {};                              // id -> {n, cx, cz, fx, fz} aufsummiert
+function savedRoom(){ try { const r = JSON.parse(localStorage.getItem(ROOM_KEY)); return r && r.corners && r.markers ? r : null; } catch(e) { return null; } }
+const rot = (th, u, v) => [Math.cos(th) * u - Math.sin(th) * v, Math.sin(th) * u + Math.cos(th) * v];
 
 function startMarker(mode){
-  markerMode = mode; manualPts = []; scanN = 0; markerStart = now; autoFailed = false; scanBusy = false;
-  phase = 'marker'; nozzle.visible = false; updateUI();
+  if (mode === 'load' && !savedRoom()) { floatText('Noch kein Raum gespeichert', 'hero'); statusEl.textContent = 'Noch kein Raum gespeichert. Erst abstecken, dann „Raum speichern“.'; return; }
+  if (mode === 'save' && corners.length < 3) return;
+  markerMode = mode; manualPts = []; scanN = 0; seen = {}; markerStart = now; autoFailed = false; scanBusy = false;
+  phase = 'marker'; nozzle.visible = false; updateUI(); markerStatus();
   if (testMode) testMarkerView(true);
 }
 $('saveRoom').onclick = () => startMarker('save');
 $('loadRoom').onclick = () => startMarker('load');
 $('markerCancel').onclick = () => { markerMode = null; phase = grid ? 'clean' : (corners.length ? 'corners' : 'search'); if (testMode) testMarkerView(false); updateUI(); };
+$('markerDone').onclick = () => finishMarkers();
 
-// Ergebnis: Mitte (x,z) und Vorwärtsrichtung (fx,fz) des Markers auf dem Boden
-function markerFound(cx, cz, fx, fz){
-  const len = Math.hypot(fx, fz); if (len < 1e-6) return;
-  fx /= len; fz /= len; const rx = -fz, rz = fx;
+function found(){ return Object.keys(seen).filter(id => seen[id].n >= HITS_NEEDED).map(Number); }
+function avg(id){ const s = seen[id]; const l = Math.hypot(s.fx, s.fz) || 1; return {cx: s.cx / s.n, cz: s.cz / s.n, fx: s.fx / l, fz: s.fz / l}; }
+
+// Eine Erkennung von Marker id (0..2): Mitte und Vorwärtsrichtung auf dem Boden
+function markerSeen(id, cx, cz, fx, fz, weight = 1){
+  if (!markerMode) return;
+  const l = Math.hypot(fx, fz); if (l < 1e-6) return;
+  const s = seen[id] || (seen[id] = {n: 0, cx: 0, cz: 0, fx: 0, fz: 0});
+  s.n += weight; s.cx += cx * weight; s.cz += cz * weight; s.fx += fx / l * weight; s.fz += fz / l * weight;
+  if (s.n >= HITS_NEEDED && s.n - weight < HITS_NEEDED) { floatText('Marker ' + (id + 1) + ' erkannt', 'up'); buzz(50); }
+  markerStatus();
+  const f = found();
+  if (markerMode === 'save' && f.length === 3) finishMarkers();
+  if (markerMode === 'load') { const want = savedRoom().markers.map(m => m.id); if (want.every(i => f.includes(i))) finishMarkers(); }
+}
+function markerStatus(){
+  if (phase !== 'marker') return;
+  const f = found();
+  const list = [0, 1, 2].map(i => 'M' + (i + 1) + (f.includes(i) ? ' ✓' : seen[i] ? ' …' : ' –')).join('  ');
+  $('markerDone').disabled = !f.length;
+  if (manualPts.length) return;
+  const goal = markerMode === 'save' ? 'Alle ausgelegten Marker nacheinander anschauen, dann „Fertig“.' : 'Gespeicherte Marker nacheinander anschauen (mehr = genauer), dann „Fertig“.';
+  statusEl.textContent = list + ' · ' + goal + (floorY === null ? ' (Erst Boden suchen: Handy schwenken.)' : '')
+    + (autoFailed || !(camAccess || testMode) ? ' Von Hand: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil.' : '');
+}
+
+function finishMarkers(){
+  const f = found(); if (!f.length || !markerMode) return;
   const mode = markerMode; markerMode = null;
   if (testMode) testMarkerView(false);
+  const M = {}; for (const id of f) M[id] = avg(id);
   if (mode === 'save') {
-    const pts = corners.map(c => ({u: (c.x - cx) * fx + (c.z - cz) * fz, v: (c.x - cx) * rx + (c.z - cz) * rz}));
-    localStorage.setItem(ROOM_KEY, JSON.stringify({corners: pts, saved: Date.now()}));
+    const a = M[f[0]], th = Math.atan2(a.fz, a.fx);   // Raumsystem = erster Marker
+    const toRoom = (x, z) => rot(-th, x - a.cx, z - a.cz);
+    const room = {
+      corners: corners.map(c => { const [u, v] = toRoom(c.x, c.z); return {u, v}; }),
+      markers: f.map(id => { const [u, v] = toRoom(M[id].cx, M[id].cz), [du, dv] = rot(-th, M[id].fx, M[id].fz); return {id, u, v, du, dv}; }),
+      saved: Date.now()
+    };
+    localStorage.setItem(ROOM_KEY, JSON.stringify(room));
     phase = 'clean'; updateUI();
     floatText('Raum gespeichert', 'up'); buzz(80);
-    statusEl.textContent = 'Raum gespeichert. Beim nächsten Mal: „Raum laden“ und den Marker scannen.';
+    statusEl.textContent = 'Raum mit ' + f.length + ' Marker' + (f.length > 1 ? 'n' : '') + ' gespeichert. Später: „Raum laden“.';
     return;
   }
-  const room = savedRoom(); if (!room) return;
+  const room = savedRoom();
+  const pairs = room.markers.filter(m => M[m.id]).map(m => ({p: m, q: M[m.id]}));
+  if (!pairs.length) { statusEl.textContent = 'Keiner der gespeicherten Marker erkannt.'; markerMode = mode; return; }
+  let th, tx, tz;
+  if (pairs.length === 1) {                 // ein Marker: Drehung aus seiner Pfeilrichtung
+    const {p, q} = pairs[0];
+    th = Math.atan2(q.fz, q.fx) - Math.atan2(p.dv, p.du);
+  } else {                                  // mehrere: Drehung aus den Mitten (Ausgleichsrechnung)
+    const n = pairs.length;
+    const pu = pairs.reduce((s, e) => s + e.p.u, 0) / n, pv = pairs.reduce((s, e) => s + e.p.v, 0) / n;
+    const qx = pairs.reduce((s, e) => s + e.q.cx, 0) / n, qz = pairs.reduce((s, e) => s + e.q.cz, 0) / n;
+    let sc = 0, sd = 0;
+    for (const {p, q} of pairs) { const a = p.u - pu, b = p.v - pv, c = q.cx - qx, d = q.cz - qz; sd += a * c + b * d; sc += a * d - b * c; }
+    th = Math.atan2(sc, sd);
+  }
+  { let sx = 0, sz = 0;                     // Verschiebung so, dass die Marker-Mitten im Mittel passen
+    for (const {p, q} of pairs) { const [x, z] = rot(th, p.u, p.v); sx += q.cx - x; sz += q.cz - z; }
+    tx = sx / pairs.length; tz = sz / pairs.length; }
+  const err = pairs.reduce((s, {p, q}) => { const [x, z] = rot(th, p.u, p.v); return s + Math.hypot(tx + x - q.cx, tz + z - q.cz); }, 0) / pairs.length;
   const fy = floorY;
   if (grid || corners.length) $('reset').onclick();
   floorY = fy;
-  corners = room.corners.map(p => ({x: cx + p.u * fx + p.v * rx, z: cz + p.u * fz + p.v * rz}));
+  corners = room.corners.map(c => { const [x, z] = rot(th, c.u, c.v); return {x: tx + x, z: tz + z}; });
   for (const c of corners) {
     const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
     dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
   }
   drawOutline(); $('done').onclick(); updatePct();
   floatText('Raum geladen', 'up'); buzz(80);
+  statusEl.textContent = 'Raum geladen mit ' + pairs.length + ' Marker' + (pairs.length > 1 ? 'n, Abweichung ca. ' + Math.round(err * 100) + ' cm.' : '. Mit 2–3 Markern wird es genauer.');
 }
 
-// Ersatz ohne Erkennung: erst Mitte des Musters antippen, dann den Punkt über dem Pfeil
+// Ersatz ohne Erkennung: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil
 function markerTap(){
   if (!hitOk) return;
   if (floorY === null) floorY = hitPos.y;
   manualPts.push({x: hitPos.x, z: hitPos.z});
   if (manualPts.length === 1) { statusEl.textContent = 'Mitte gemerkt. Jetzt auf den schwarzen Punkt über dem Pfeil tippen.'; return; }
   const [a, b] = manualPts; manualPts = [];
-  markerFound(a.x, a.z, b.x - a.x, b.z - a.z);
+  markerSeen(0, a.x, a.z, b.x - a.x, b.z - a.z, HITS_NEEDED);
 }
 
 // QR im Bild suchen. rgba: Bildzeilen von unten nach oben (wie readPixels), Größe w×h.
 // proj/world: Projektions- und Weltmatrix der Kamera, die das Bild aufgenommen hat.
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 let flipBuf = null;
-// Ausschnitt cw×ch ab (x0, yTop) aus einem Bild der Größe W×H
-function scanImage(rgba, w, h, proj, world, W = w, H = h, x0 = 0, yTop = 0){
+function scanImage(rgba, w, h, proj, world){
   if (!window.jsQR || floorY === null || markerMode === null) return;
   if (!flipBuf || flipBuf.length !== rgba.length) flipBuf = new Uint8ClampedArray(rgba.length);
   const row = w * 4;
   for (let y = 0; y < h; y++) flipBuf.set(rgba.subarray((h - 1 - y) * row, (h - y) * row), y * row);
   const code = jsQR(flipBuf, w, h, {inversionAttempts: 'dontInvert'});
-  if (!code || code.data !== MARKER_TEXT) return;
+  const id = code ? MARKER_TEXTS.indexOf(code.data) : -1;
+  if (id < 0) return;
   _m.copy(proj).invert(); _w.copy(world);
   const floorPt = p => {                     // Bildpunkt -> Strahl -> Schnitt mit dem Boden
-    const nx = (x0 + p.x + .5) / W * 2 - 1, ny = 1 - (yTop + p.y + .5) / H * 2;
+    const nx = (p.x + .5) / w * 2 - 1, ny = 1 - (p.y + .5) / h * 2;
     _a.set(nx, ny, -1).applyMatrix4(_m).applyMatrix4(_w);
     _b.set(nx, ny, 1).applyMatrix4(_m).applyMatrix4(_w);
     const d = _b.sub(_a); if (Math.abs(d.y) < 1e-6) return null;
@@ -592,19 +692,14 @@ function scanImage(rgba, w, h, proj, world, W = w, H = h, x0 = 0, yTop = 0){
   const cx = (tl.x + tr.x + bl.x + br.x) / 4, cz = (tl.z + tr.z + bl.z + br.z) / 4;
   const size = (Math.hypot(tr.x - tl.x, tr.z - tl.z) + Math.hypot(br.x - bl.x, br.z - bl.z)) / 2;
   if (size < 0.08 || size > 0.3) return;     // ausgedruckt ca. 15 cm, sonst Fehlerkennung
-  console.log('Marker erkannt', cx.toFixed(3), cz.toFixed(3), 'Größe', size.toFixed(3));
-  markerFound(cx, cz, (tl.x + tr.x - bl.x - br.x) / 2, (tl.z + tr.z - bl.z - br.z) / 2);
+  markerSeen(id, cx, cz, (tl.x + tr.x - bl.x - br.x) / 2, (tl.z + tr.z - bl.z - br.z) / 2);
 }
 
-// Kamerabild aus WebXR („camera-access“) lesen, etwa alle 20 Bilder
-// Kamerabild aus WebXR („camera-access“) lesen: nur ein Ausschnitt aus der Mitte, etwa alle 20 Bilder.
-// Die QR-Suche läuft danach außerhalb des AR-Bildes, damit die Darstellung nicht hängt.
-let scanBusy = false, markerStart = 0, autoFailed = false;
-const SCAN_TIMEOUT = 15000;
+// Kamerabild aus WebXR („camera-access“) lesen, etwa alle 15 Bilder. Die QR-Suche läuft danach
+// außerhalb des AR-Bildes auf einem verkleinerten Bild, damit die Darstellung nicht hängt.
+let scanBusy = false, markerStart = 0, autoFailed = false, camInfo = '';
 function scanXRCamera(frame){
   if (!camAccess || autoFailed || scanBusy || ++scanN % 15) return;
-  if (floorY !== null && !manualPts.length) statusEl.textContent = 'Suche Marker … ' + Math.max(0, Math.ceil((SCAN_TIMEOUT - (now - markerStart)) / 1000)) + ' s. Handy ca. 50 cm direkt über das Blatt halten. Oder von Hand: Mitte antippen, dann Punkt über dem Pfeil.';
-  if (floorY !== null && now - markerStart > SCAN_TIMEOUT) { autoGiveUp('Marker nicht erkannt.'); return; }
   const gl = renderer.getContext();
   const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
   try {
@@ -622,11 +717,10 @@ function scanXRCamera(frame){
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, full);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     const proj = new THREE.Matrix4().fromArray(view.projectionMatrix), world = new THREE.Matrix4().fromArray(view.transform.matrix);
-    scanBusy = true;
-    camInfo = W + '×' + H;
-    setTimeout(() => {               // ganzes Bild, aber verkleinert (max. 960 Pixel), damit es schnell geht
+    camInfo = W + '×' + H; scanBusy = true;
+    setTimeout(() => {                       // ganzes Bild, aber verkleinert (max. 960 Pixel)
       try { const k = Math.max(1, Math.ceil(Math.max(W, H) / 960)); const sm = shrink(full, W, H, k);
-            scanImage(sm.px, sm.w, sm.h, proj, world, sm.w, sm.h); } catch(e) { console.error(e); }
+            scanImage(sm.px, sm.w, sm.h, proj, world); } catch(e) { console.error(e); }
       scanBusy = false;
     }, 0);
   } catch(e) {
@@ -635,7 +729,6 @@ function scanXRCamera(frame){
     gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
   }
 }
-let camInfo = '';
 function shrink(px, W, H, k){
   if (k === 1) return {px, w: W, h: H};
   const w = Math.floor(W / k), h = Math.floor(H / k), out = new Uint8Array(w * h * 4);
@@ -645,29 +738,39 @@ function shrink(px, W, H, k){
   return {px: out, w, h};
 }
 function autoGiveUp(why){
-  autoFailed = true;
-  if (camInfo) console.log('Kamerabild', camInfo);
-  statusEl.textContent = why + ' Bitte von Hand: Ring auf die Mitte des Musters setzen und tippen, dann auf den Punkt über dem Pfeil.';
+  autoFailed = true; if (camInfo) console.log('Kamerabild', camInfo);
+  floatText(why, 'hero'); markerStatus();
 }
 
-// Test ohne AR: Marker liegt zufällig auf dem Boden, Kamera schaut von schräg oben drauf
-let testMarker = null;
+// Test ohne AR: 3 Marker in fester Anordnung, die bei jedem Seitenaufruf als Ganzes zufällig
+// verschoben und gedreht wird (wie ein neuer AR-Start). Die Kamera schaut der Reihe nach drauf.
+const TEST_LAYOUT = [[0, -1.0, 0.3], [1.1, -2.2, 2.0], [-1.2, -2.0, 4.0]];  // x, z, Drehung
+let testMarkers = null, testView = -1;
 const savedCam = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
 function testMarkerView(on){
-  if (!testMarker) {
-    const t = texLoader.load('assets/marker.png'); t.colorSpace = THREE.SRGBColorSpace; 
+  if (!testMarkers) {
+    const phi = (Math.random() - .5) * 1.2, ox = (Math.random() - .5) * 0.6, oz = (Math.random() - .5) * 0.6;
     const s = 0.15 * 37 / 29;               // 15 cm Muster + weißer Rand
-    testMarker = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t}));
-    testMarker.position.set((Math.random() - .5) * 1.4, 0.006, -0.6 - Math.random() * 1.2);
-    testMarker.rotation.y = Math.random() * Math.PI * 2; scene.add(testMarker);
-    console.log('Testmarker', testMarker.position.x.toFixed(3), testMarker.position.z.toFixed(3), 'Drehung', testMarker.rotation.y.toFixed(3));
+    testMarkers = TEST_LAYOUT.map(([x, z, r], i) => {
+      const t = texLoader.load('assets/marker' + (i ? i + 1 : '') + '.png'); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t}));
+      const c = Math.cos(phi), sn = Math.sin(phi);   // Drehung um (0, -1.2), wie three.js rotation.y
+      const dx = x, dz = z + 1.2;
+      m.position.set(ox + c * dx + sn * dz, 0.006, oz - 1.2 - sn * dx + c * dz);
+      m.rotation.y = r + phi; scene.add(m); return m;
+    });
   }
-  if (on) { savedCam.p.copy(camera.position); savedCam.q.copy(camera.quaternion);
-    camera.position.set(testMarker.position.x + 0.05, 0.6, testMarker.position.z + 0.25); camera.lookAt(testMarker.position); }
-  else { camera.position.copy(savedCam.p); camera.quaternion.copy(savedCam.q); }
+  if (on) { savedCam.p.copy(camera.position); savedCam.q.copy(camera.quaternion); testView = -1; nextTestView(); }
+  else { camera.position.copy(savedCam.p); camera.quaternion.copy(savedCam.q); testView = -1; }
+}
+function nextTestView(){
+  testView = (testView + 1) % testMarkers.length;
+  const p = testMarkers[testView].position;
+  camera.position.set(p.x + 0.05, 0.6, p.z + 0.25); camera.lookAt(p);
 }
 function scanTestCanvas(){
   if (++scanN % 20) return;
+  if (scanN % 60 === 0) nextTestView();    // alle 60 Bilder zum nächsten Marker schauen
   const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
   const px = new Uint8Array(w * h * 4);
   gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -715,6 +818,7 @@ function loopBody(t, frame){
   if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
+    if (phase === 'search' || phase === 'corners') checkPlanes(frame, ref);
     if (phase !== 'clean') {
       const hits = frame.getHitTestResults(hitSource);
       for (const h of hits) {
