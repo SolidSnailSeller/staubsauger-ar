@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Saug-AR Prototyp</title>
+<style>
+/*
+VOICE: knapp, freundlich, ein Werkzeug zum Ausprobieren
+IDEA: Saugroboter-Karte: der Boden als Raster, das sich grün füllt
+PICTURE: das AR-Kamerabild selbst, darüber nur die Leiste mit dem Prozentwert
+COLOUR and TYPE: Nachtblau #0f1a2b, Mint #3ee6a0 für gesaugt, Koralle #ff6b5a für offen; Systemschrift
+LAYOUT: Startseite eine Spalte; in AR oben Status, unten große Knöpfe
+*/
+:root{--bg:#0f1a2b;--ink:#eef3fb;--mint:#3ee6a0;--coral:#ff6b5a;--panel:rgba(15,26,43,.82)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#intro{max-width:560px;margin:0 auto;padding:32px 20px}
+h1{font-size:34px;line-height:1.05;margin:0 0 12px}
+#intro p{margin:0 0 14px;color:#c7d3e6}
+ol{padding-left:22px;color:#c7d3e6}ol li{margin-bottom:6px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:14px;border:0;background:var(--mint);color:#06281a;cursor:pointer}
+button.sec{background:#26364f;color:var(--ink)}
+button:disabled{opacity:.4}
+#start{width:100%;font-size:19px;margin:12px 0}
+#msg{color:var(--coral);font-weight:600}
+#hud{display:none;position:fixed;inset:0;pointer-events:none}
+#hud.on{display:block}
+#top{position:absolute;left:12px;right:12px;top:12px;background:var(--panel);border-radius:16px;padding:10px 14px;pointer-events:auto}
+#pct{font-size:44px;font-weight:800;line-height:1;color:var(--mint)}
+#pctrow{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#area{color:#c7d3e6;font-size:14px}
+#status{font-size:15px;margin-top:6px}
+#bar{height:8px;border-radius:4px;background:#26364f;margin-top:8px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--mint)}
+#bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
+#bottom button{flex:1 1 40%}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="intro">
+  <h1>Saug-AR Prototyp</h1>
+  <p>Test für Schritt 1: Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün, über die du gefahren bist.</p>
+  <ol>
+    <li>Auf „AR starten“ tippen und Kamera erlauben.</li>
+    <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
+    <li>Ring auf eine Raumecke setzen und auf den Bildschirm tippen. So alle Ecken antippen, dann „Fläche fertig“.</li>
+    <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen.</li>
+  </ol>
+  <button id="start" disabled>Prüfe AR …</button>
+  <p id="msg"></p>
+  <p style="font-size:14px">Läuft mit Chrome auf Android-Handys mit ARCore (z. B. Samsung A54). iPhone-Safari kann das noch nicht.</p>
+</div>
+
+<div id="hud">
+  <div id="top">
+    <div id="pctrow"><span id="pct">–</span><span id="area"></span></div>
+    <div id="bar"><i id="barfill"></i></div>
+    <div id="status">Handy langsam schwenken, bis der Ring auf dem Boden liegt.</div>
+  </div>
+  <div id="bottom">
+    <button id="undo" class="sec">Ecke zurück</button>
+    <button id="done" disabled>Fläche fertig</button>
+    <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
+    <button id="brush" class="sec hide">Düse: 30 cm</button>
+    <button id="clear" class="sec hide">Neu saugen</button>
+    <button id="reset" class="sec hide">Fläche neu</button>
+    <button id="exit" class="sec">Beenden</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const startBtn = $('start'), msg = $('msg'), hud = $('hud'), statusEl = $('status');
+
+// ---------- Szene ----------
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local');
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.01, 30);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
+
+function ring(r1, r2, color){
+  const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({color, transparent:true, opacity:.9, depthTest:false}));
+  m.renderOrder = 10; m.visible = false; scene.add(m); return m;
+}
+const reticle = ring(0.07, 0.09, 0xffffff);
+const nozzle = ring(0.13, 0.15, 0x3ee6a0);
+
+const cornerGroup = new THREE.Group(); scene.add(cornerGroup);
+const lineMat = new THREE.LineBasicMaterial({color:0xffffff, depthTest:false});
+let outline = null;
+
+// ---------- Zustand ----------
+const CELL = 0.05;          // Rastergröße 5 cm
+let phase = 'search';       // search -> corners -> clean
+let floorY = null;
+let corners = [];           // {x,z}
+let grid = null;            // {minX,minZ,cols,rows,inside,painted,total,done,tex,ctx,img,mesh}
+let brushR = 0.15;          // Radius = halbe Düsenbreite
+let aimMode = 'look';       // 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
+let hitSource = null, session = null;
+const hitPos = new THREE.Vector3();
+let hitOk = false;
+
+// ---------- Start ----------
+(async () => {
+  if (!window.isSecureContext) { msg.textContent = 'Die Seite muss über https:// geöffnet werden.'; startBtn.textContent='AR nicht verfügbar'; return; }
+  if (!navigator.xr) { msg.textContent = 'Dieser Browser kennt kein WebXR. Bitte Chrome auf einem Android-Handy nutzen.'; startBtn.textContent='AR nicht verfügbar'; return; }
+  let ok = false;
+  try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch(e) {}
+  if (!ok) { msg.textContent = 'AR wird hier nicht unterstützt. Ist „Google Play-Dienste für AR“ installiert?'; startBtn.textContent='AR nicht verfügbar'; return; }
+  startBtn.disabled = false; startBtn.textContent = 'AR starten';
+})();
+
+startBtn.onclick = async () => {
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay'], domOverlay:{root:hud}
+    });
+  } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; return; }
+  hud.classList.add('on');
+  renderer.xr.setSession(session);
+  const viewer = await session.requestReferenceSpace('viewer');
+  hitSource = await session.requestHitTestSource({space: viewer});
+  session.addEventListener('select', onSelect);
+  session.addEventListener('end', () => { hud.classList.remove('on'); hitSource = null; session = null; });
+  if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
+};
+
+// Tippen auf Knöpfe soll keine Ecke setzen
+hud.addEventListener('beforexrselect', e => { if (e.target.closest('button')) e.preventDefault(); });
+
+// ---------- Ecken setzen ----------
+function onSelect(){
+  if (phase === 'clean' || !hitOk) return;
+  if (floorY === null) floorY = hitPos.y;
+  corners.push({x:hitPos.x, z:hitPos.z});
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
+  dot.renderOrder = 11; dot.position.set(hitPos.x, floorY + 0.002, hitPos.z); cornerGroup.add(dot);
+  phase = 'corners';
+  drawOutline(); updateUI();
+}
+
+function drawOutline(){
+  if (outline) { scene.remove(outline); outline.geometry.dispose(); outline = null; }
+  if (corners.length < 2) return;
+  const pts = corners.map(c => new THREE.Vector3(c.x, floorY + 0.003, c.z));
+  if (corners.length > 2) pts.push(pts[0].clone());
+  outline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat);
+  outline.renderOrder = 9; scene.add(outline);
+}
+
+$('undo').onclick = () => {
+  if (!corners.length) return;
+  corners.pop(); cornerGroup.remove(cornerGroup.children.at(-1));
+  if (!corners.length) { floorY = null; phase = 'search'; }
+  drawOutline(); updateUI();
+};
+
+function inPoly(x, z){
+  let inside = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const a = corners[i], b = corners[j];
+    if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+$('done').onclick = () => {
+  if (corners.length < 3) return;
+  const xs = corners.map(c => c.x), zs = corners.map(c => c.z);
+  const minX = Math.min(...xs), minZ = Math.min(...zs);
+  const cols = Math.max(1, Math.ceil((Math.max(...xs) - minX) / CELL));
+  const rows = Math.max(1, Math.ceil((Math.max(...zs) - minZ) / CELL));
+  const inside = new Uint8Array(cols * rows), painted = new Uint8Array(cols * rows);
+  let total = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+    if (inPoly(minX + (c + .5) * CELL, minZ + (r + .5) * CELL)) { inside[r*cols+c] = 1; total++; }
+  if (!total) { statusEl.textContent = 'Fläche zu klein. Bitte Ecken neu setzen.'; return; }
+  const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
+  const ctx = cv.getContext('2d'); const img = ctx.createImageData(cols, rows);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+  const geo = new THREE.PlaneGeometry(cols * CELL, rows * CELL).rotateX(-Math.PI/2);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
+  mesh.position.set(minX + cols*CELL/2, floorY + 0.001, minZ + rows*CELL/2);
+  scene.add(mesh);
+  grid = {minX, minZ, cols, rows, inside, painted, total, done:0, tex, ctx, img, mesh};
+  for (let i = 0; i < inside.length; i++) setPixel(i);
+  ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
+  phase = 'clean'; reticle.visible = false; updateUI();
+};
+
+// Bildzeile 0 = kleinste z (Plane nach rotateX(-90°) + flipY der Textur)
+function setPixel(i){
+  const c = i % grid.cols, r = (i / grid.cols) | 0;
+  const p = (r * grid.cols + c) * 4, d = grid.img.data;
+  if (!grid.inside[i]) { d[p+3] = 0; return; }
+  if (grid.painted[i]) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
+  else { d[p]=255; d[p+1]=107; d[p+2]=90; d[p+3]=70; }
+}
+
+function paint(x, z){
+  const g = grid, rc = Math.ceil(brushR / CELL);
+  const cc = Math.floor((x - g.minX) / CELL), cr = Math.floor((z - g.minZ) / CELL);
+  let changed = false;
+  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) {
+    if (r < 0 || c < 0 || r >= g.rows || c >= g.cols) continue;
+    const i = r * g.cols + c;
+    if (!g.inside[i] || g.painted[i]) continue;
+    const dx = g.minX + (c + .5) * CELL - x, dz = g.minZ + (r + .5) * CELL - z;
+    if (dx*dx + dz*dz > brushR*brushR) continue;
+    g.painted[i] = 1; g.done++; setPixel(i); changed = true;
+  }
+  if (changed) { g.ctx.putImageData(g.img, 0, 0); g.tex.needsUpdate = true; updatePct(); }
+}
+
+function updatePct(){
+  const p = grid ? grid.done / grid.total * 100 : 0;
+  $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
+  $('barfill').style.width = p + '%';
+  if (grid) $('area').textContent = (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² gesaugt';
+}
+
+$('mode').onclick = () => {
+  aimMode = aimMode === 'look' ? 'below' : 'look';
+  $('mode').textContent = aimMode === 'look' ? 'Punkt: Blickrichtung' : 'Punkt: unter dem Handy';
+};
+const sizes = [0.20, 0.30, 0.40];
+$('brush').onclick = () => {
+  const w = sizes[(sizes.indexOf(Math.round(brushR*200)/100) + 1) % sizes.length];
+  brushR = w / 2; $('brush').textContent = 'Düse: ' + Math.round(w*100) + ' cm';
+  nozzle.scale.setScalar(brushR / 0.15);
+};
+$('clear').onclick = () => {
+  if (!grid) return;
+  grid.painted.fill(0); grid.done = 0;
+  for (let i = 0; i < grid.inside.length; i++) setPixel(i);
+  grid.ctx.putImageData(grid.img, 0, 0); grid.tex.needsUpdate = true; updatePct();
+};
+$('reset').onclick = () => {
+  if (grid) { scene.remove(grid.mesh); grid.mesh.geometry.dispose(); grid.tex.dispose(); grid = null; }
+  corners = []; cornerGroup.clear(); floorY = null; drawOutline();
+  phase = 'search'; nozzle.visible = false; updateUI(); updatePct();
+};
+$('exit').onclick = () => session && session.end();
+
+function updateUI(){
+  const clean = phase === 'clean';
+  for (const id of ['undo','done']) $(id).classList.toggle('hide', clean);
+  for (const id of ['mode','brush','clear','reset']) $(id).classList.toggle('hide', !clean);
+  $('done').disabled = corners.length < 3;
+  if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
+  else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
+  else statusEl.textContent = 'Los gehts: Den grünen Ring über die rote Fläche führen.';
+}
+
+// ---------- Schleife ----------
+const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Quaternion();
+renderer.setAnimationLoop((t, frame) => {
+  if (frame && hitSource) {
+    const ref = renderer.xr.getReferenceSpace();
+    hitOk = false;
+    if (phase !== 'clean') {
+      const hits = frame.getHitTestResults(hitSource);
+      for (const h of hits) {
+        const pose = h.getPose(ref); if (!pose) continue;
+        const o = pose.transform.orientation;
+        q.set(o.x, o.y, o.z, o.w); up.set(0, 1, 0).applyQuaternion(q);
+        if (up.y < 0.85) continue;                                   // nur waagerechte Flächen
+        const p = pose.transform.position;
+        if (floorY !== null && Math.abs(p.y - floorY) > 0.15) continue; // gleiche Höhe wie der Boden
+        hitPos.set(p.x, floorY ?? p.y, p.z); hitOk = true; break;
+      }
+      reticle.visible = hitOk;
+      if (hitOk) reticle.position.copy(hitPos);
+      if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen.';
+    } else {
+      const cam = renderer.xr.getCamera();
+      cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
+      let ok = false, x = 0, z = 0;
+      if (aimMode === 'below') { x = camPos.x; z = camPos.z; ok = camPos.y > floorY; }
+      else if (camDir.y < -0.15) {
+        const s = (floorY - camPos.y) / camDir.y;
+        if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
+      }
+      nozzle.visible = ok;
+      if (ok) { nozzle.position.set(x, floorY + 0.004, z); paint(x, z); }
+    }
+  }
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+</body>
+</html>
