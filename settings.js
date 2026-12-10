@@ -12,14 +12,22 @@ export const DEFAULTS = {
   passGap: 700,       // ms: so lange weg, dann zählt erneutes Drüberfahren als 2. Durchgang
   cellCm: 1,          // Rastergröße des Bodens in cm (kleiner = feiner, braucht mehr Leistung)
 };
+// Erlaubte Bereiche (auch für die Regler auf der Einstellungsseite)
+export const RANGES = {
+  monScale: [30, 300], heroScale: [30, 300], labelScale: [50, 300], xpFirst: [0, 100], levelsPerRoom: [3, 40],
+  monCount: [1, 10], bossLevel: [2, 40], killBonus: [0, 5], passGap: [300, 3000], cellCm: [1, 5],
+};
 export function loadSettings(){
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) {}
   const out = {...DEFAULTS};
-  for (const k in DEFAULTS) if (typeof s[k] === 'number' && isFinite(s[k])) out[k] = s[k];
+  for (const k in DEFAULTS) if (typeof s[k] === 'number' && isFinite(s[k]))   // kaputte oder alte Werte ignorieren
+    out[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], s[k]));
   return out;
 }
-export function saveSettings(s){ localStorage.setItem(KEY, JSON.stringify(s)); }
+export function saveSettings(s){
+  try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch(e) { return false; }   // z. B. privater Modus
+}
 // Monsterlevel: normale Monster von 2 bis etwa halbes Bosslevel verteilt, zuletzt der Boss
 export function monsterLevels(s){
   const n = Math.max(1, Math.round(s.monCount)), boss = Math.max(1, Math.round(s.bossLevel));

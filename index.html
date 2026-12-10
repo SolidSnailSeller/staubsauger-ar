@@ -40,7 +40,6 @@ button:disabled{opacity:.4}
 .hprow{display:flex;justify-content:space-between;font-size:15px;margin-top:4px}
 .hp{height:12px;border-radius:6px;background:#26364f;overflow:hidden;margin:3px 0 6px}
 .hp i{display:block;height:100%;width:100%;background:var(--mint);transition:width .3s}
-.hp.mon i{background:var(--coral)}
 #floats{position:absolute;left:0;right:0;top:38%;text-align:center;pointer-events:none}
 .fl{position:absolute;left:0;right:0;font-size:40px;font-weight:800;text-shadow:0 2px 6px #000;animation:up 1.1s ease-out forwards}
 .lvlpop{animation:pop .5s}@keyframes pop{50%{transform:scale(1.35)}}
@@ -49,6 +48,7 @@ button:disabled{opacity:.4}
 #flash{position:absolute;inset:0;box-shadow:inset 0 0 90px 30px rgba(255,60,40,.85);opacity:0;transition:opacity .4s}
 #flash.on{opacity:1;transition:none}
 #test{width:100%}
+#warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 #arrow{position:absolute;left:50%;bottom:220px;transform:translateX(-50%);text-align:center;pointer-events:none;filter:drop-shadow(0 2px 4px #000)}
 #arrow svg{width:72px;height:72px;display:block;margin:0 auto;transition:transform .08s linear}
 #arrowTxt{display:inline-block;margin-top:2px;background:var(--panel);border-radius:10px;padding:2px 10px;font-weight:700;font-size:15px}
@@ -58,7 +58,7 @@ button:disabled{opacity:.4}
 <div id="intro">
   <img src="assets/held.webp" alt="" style="width:120px;float:right;margin:-6px 0 6px 10px">
   <h1>Saug-AR Prototyp</h1>
-  <p>Test für Schritt 2b: Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün. Durch Saugen steigt dein Level, und damit besiegst du die Staubmonster im Raum.</p>
+  <p>Das Handy erkennt den Boden, du steckst die Raumfläche ab, und beim Saugen färbt sich die Fläche grün. Durch Saugen steigt dein Level, und damit besiegst du die Staubmonster im Raum.</p>
   <ol>
     <li>Auf „AR starten“ tippen und Kamera erlauben.</li>
     <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
@@ -69,6 +69,7 @@ button:disabled{opacity:.4}
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
   <button id="test" class="sec">Ohne AR testen (Maus = Düse)</button>
+  <p style="font-size:14px"><a href="anleitung.html" style="color:var(--mint)">Anleitung</a>: Ablauf, Handyhalterung, bekannte Grenzen.</p>
   <p style="font-size:14px"><a href="einstellungen.html" style="color:var(--mint)">Spielwerte einstellen</a>: Größen, Erfahrung, Monster, Level-Tempo.</p>
   <p style="font-size:14px"><a href="marker.html" style="color:var(--mint)">Marker zum Ausdrucken</a>: damit merkt sich die App deinen Raum, und du musst ihn nicht jedes Mal neu abstecken.</p>
   <p style="font-size:14px">Läuft mit Chrome auf Android-Handys mit ARCore (z. B. Samsung A54). iPhone-Safari kann das noch nicht.</p>
@@ -87,6 +88,7 @@ button:disabled{opacity:.4}
     <div id="status">Handy langsam schwenken, bis der Ring auf dem Boden liegt.</div>
   </div>
   <div id="arrow" class="hide"><svg viewBox="0 0 100 100"><path id="arrowPath" d="M50 6 L88 58 L64 58 L64 94 L36 94 L36 58 L12 58 Z" fill="#3ee6a0" stroke="#0f1a2b" stroke-width="5" stroke-linejoin="round"/></svg><span id="arrowTxt"></span></div>
+  <div id="warn" class="hide">Tracking verloren. Handy langsam bewegen, Kamera nicht verdecken, für Licht sorgen.</div>
   <div id="flash"></div>
   <div id="floats"></div>
   <div id="bottom">
@@ -156,7 +158,7 @@ let hitOk = false;
 // ---------- Start ----------
 (async () => {
   if (!window.isSecureContext) { msg.textContent = 'Die Seite muss über https:// geöffnet werden.'; startBtn.textContent='AR nicht verfügbar'; return; }
-  if (!navigator.xr) { msg.textContent = 'Dieser Browser kennt kein WebXR. Bitte Chrome auf einem Android-Handy nutzen.'; startBtn.textContent='AR nicht verfügbar'; return; }
+  if (!navigator.xr) { msg.textContent = /iPhone|iPad/.test(navigator.userAgent) ? 'Auf iPhone und iPad gibt es im Browser leider kein WebXR-AR. Bitte ein Android-Handy mit Chrome nutzen.' : 'Dieser Browser kennt kein WebXR. Bitte Chrome auf einem Android-Handy nutzen.'; startBtn.textContent='AR nicht verfügbar'; return; }
   let ok = false;
   try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch(e) {}
   if (!ok) { msg.textContent = 'AR wird hier nicht unterstützt. Ist „Google Play-Dienste für AR“ installiert?'; startBtn.textContent='AR nicht verfügbar'; return; }
@@ -168,18 +170,32 @@ startBtn.onclick = async () => {
     session = await navigator.xr.requestSession('immersive-ar', {
       requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access','plane-detection'], domOverlay:{root:hud}
     });
-  } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; return; }
+  } catch(e) {
+    msg.textContent = e.name === 'NotAllowedError' || e.name === 'SecurityError'
+      ? 'AR wurde nicht erlaubt. Bitte der Seite den Kamerazugriff erlauben (Schloss-Symbol neben der Adresse → Berechtigungen) und erneut tippen.'
+      : e.name === 'NotSupportedError' ? 'AR wird auf diesem Gerät nicht unterstützt. Sind „Google Play-Dienste für AR“ installiert und aktuell?'
+      : 'AR konnte nicht starten: ' + e.message;
+    session = null; return;
+  }
+  msg.textContent = '';
   hud.classList.add('on');
   // Chrome zeigt beim Start unten einige Sekunden eine graue Vollbild-Meldung: Knöpfe solange höher
   $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 10000);
   renderer.xr.setSession(session);
-  const viewer = await session.requestReferenceSpace('viewer');
-  hitSource = await session.requestHitTestSource({space: viewer});
+  try {
+    const viewer = await session.requestReferenceSpace('viewer');
+    hitSource = await session.requestHitTestSource({space: viewer});
+  } catch(e) {
+    msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return;
+  }
   camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
   planesOn = !!(session.enabledFeatures && session.enabledFeatures.includes('plane-detection'));
   updateUI();
   session.addEventListener('select', onSelect);
-  session.addEventListener('end', () => { hud.classList.remove('on'); hitSource = null; session = null; });
+  session.addEventListener('end', () => {
+    hud.classList.remove('on'); hitSource = null; session = null; glBinding = null; camFb = null;
+    msg.textContent = 'AR beendet. Mit „AR starten“ geht es weiter (abgesteckter Raum bleibt bis zum Neuladen der Seite).';
+  });
   if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
 };
 
@@ -236,6 +252,7 @@ $('done').onclick = () => {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
     if (inPoly(minX + (c + .5) * CELL, minZ + (r + .5) * CELL)) { inside[r*cols+c] = 1; total++; }
   if (!total) { statusEl.textContent = 'Fläche zu klein. Bitte Ecken neu setzen.'; return; }
+  if (cols * rows > 1.5e6) { statusEl.textContent = 'Fläche zu groß für das ' + CFG.cellCm + '-cm-Raster. In den Spielwerten ein gröberes Raster wählen oder kleiner abstecken.'; return; }
   const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
   const ctx = cv.getContext('2d'); const img = ctx.createImageData(cols, rows);
   const tex = new THREE.CanvasTexture(cv);
@@ -557,7 +574,7 @@ function animateMonsters(){
 
 // ---------- Boden automatisch (WebXR plane-detection, falls Chrome es anbietet) ----------
 // Nimmt die größte waagerechte erkannte Fläche auf Bodenhöhe als Raumfläche.
-let planesOn = false, floorPlane = null, wantAutoFloor = false, planeN = 0;
+let planesOn = false, wantAutoFloor = false, planeN = 0;
 $('autoFloor').onclick = () => { wantAutoFloor = true; };
 function polyArea(pts){ let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x + pts[i].x) * (pts[j].z - pts[i].z); return Math.abs(a / 2); }
 function checkPlanes(frame, ref){
@@ -574,7 +591,6 @@ function checkPlanes(frame, ref){
     const area = polyArea(pts);
     if (!best || y < best.y - 0.2 || (Math.abs(y - best.y) <= 0.2 && area > best.area)) best = {pts, y, area};
   });
-  floorPlane = best;
   $('autoFloor').disabled = !best;
   $('autoFloor').textContent = best ? 'Boden übernehmen (' + best.area.toFixed(1).replace('.', ',') + ' m²)' : 'Boden übernehmen';
   if (wantAutoFloor) {
@@ -598,7 +614,15 @@ const ROOM_KEY = 'saugArRaum2';
 const HITS_NEEDED = 3;                      // so oft muss ein Marker erkannt werden (wird gemittelt)
 let markerMode = null, manualPts = [], camAccess = false, glBinding = null, camFb = null, scanN = 0;
 let seen = {};                              // id -> {n, cx, cz, fx, fz} aufsummiert
-function savedRoom(){ try { const r = JSON.parse(localStorage.getItem(ROOM_KEY)); return r && r.corners && r.markers ? r : null; } catch(e) { return null; } }
+function savedRoom(){
+  try {
+    const r = JSON.parse(localStorage.getItem(ROOM_KEY));
+    const num = v => typeof v === 'number' && isFinite(v);
+    const ok = r && Array.isArray(r.corners) && r.corners.length >= 3 && r.corners.every(c => num(c.u) && num(c.v))
+      && Array.isArray(r.markers) && r.markers.length && r.markers.every(m => [0, 1, 2].includes(m.id) && num(m.u) && num(m.v) && num(m.du) && num(m.dv));
+    return ok ? r : null;                    // kaputter oder alter Stand wird ignoriert
+  } catch(e) { return null; }
+}
 const rot = (th, u, v) => [Math.cos(th) * u - Math.sin(th) * v, Math.sin(th) * u + Math.cos(th) * v];
 
 function startMarker(mode){
@@ -636,7 +660,7 @@ function markerStatus(){
   if (manualPts.length) return;
   const goal = markerMode === 'save' ? 'Alle ausgelegten Marker nacheinander anschauen, dann „Fertig“.' : 'Gespeicherte Marker nacheinander anschauen (mehr = genauer), dann „Fertig“.';
   statusEl.textContent = list + ' · ' + goal + (floorY === null ? ' (Erst Boden suchen: Handy schwenken.)' : '')
-    + (autoFailed || !(camAccess || testMode) ? ' Von Hand: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil.' : '');
+    + (autoFailed || !window.jsQR || !(camAccess || testMode) ? ' Von Hand: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil.' : '');
 }
 
 function finishMarkers(){
@@ -652,7 +676,8 @@ function finishMarkers(){
       markers: f.map(id => { const [u, v] = toRoom(M[id].cx, M[id].cz), [du, dv] = rot(-th, M[id].fx, M[id].fz); return {id, u, v, du, dv}; }),
       saved: Date.now()
     };
-    localStorage.setItem(ROOM_KEY, JSON.stringify(room));
+    try { localStorage.setItem(ROOM_KEY, JSON.stringify(room)); }
+    catch(e) { phase = 'clean'; updateUI(); statusEl.textContent = 'Speichern nicht möglich (privater Modus oder Speicher voll).'; return; }
     phase = 'clean'; updateUI();
     floatText('Raum gespeichert', 'up'); buzz(80);
     statusEl.textContent = 'Raum mit ' + f.length + ' Marker' + (f.length > 1 ? 'n' : '') + ' gespeichert. Später: „Raum laden“.';
@@ -851,7 +876,15 @@ renderer.setAnimationLoop((t, frame) => {
   renderer.render(scene, camera);
   if (testMode && phase === 'marker') try { scanTestCanvas(); } catch(e) { console.error(e); }
 });
+let lostSince = 0;
+function checkTracking(frame){
+  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+  const lost = !pose || pose.emulatedPosition;
+  if (!lost) lostSince = 0; else if (!lostSince) lostSince = now;
+  $('warn').classList.toggle('hide', !lost || now - lostSince < 800);
+}
 function loopBody(t, frame){
+  if (frame) checkTracking(frame);
   if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
@@ -890,6 +923,10 @@ function loopBody(t, frame){
 }
 
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+<script>
+// Falls three.js oder das Spiel nicht laden (z. B. kein Internet): klare Meldung statt ewigem „Prüfe AR …“
+setTimeout(() => { const b = document.getElementById('start'); if (b && b.textContent.startsWith('Prüfe')) document.getElementById('msg').textContent = 'Das Spiel konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden.'; }, 12000);
 </script>
 </body>
 </html>

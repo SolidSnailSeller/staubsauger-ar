@@ -61,7 +61,7 @@ button.sec{background:#26364f;color:var(--ink)}
 <div class="bar"><div><button class="sec" id="reset">Zurücksetzen</button><button class="sec" id="copy">Werte kopieren</button><a class="btn" href="index.html">Zum Spiel</a></div></div>
 
 <script type="module">
-import {DEFAULTS, loadSettings, saveSettings, monsterLevels, monsterHeights} from './settings.js';
+import {DEFAULTS, RANGES, loadSettings, saveSettings, monsterLevels, monsterHeights} from './settings.js';
 const S = loadSettings();
 const P = [
   {g:'fig', k:'monScale', label:'Größe der Monster', min:30, max:300, step:10, fmt:v => v + ' %', note:() => {
@@ -82,6 +82,7 @@ const P = [
 ];
 
 for (const p of P) {
+  [p.min, p.max] = RANGES[p.k];
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = `<div class="head"><b>${p.label}</b><span class="val"></span></div>
     <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${p.label}">
@@ -90,7 +91,7 @@ for (const p of P) {
     <div class="note"></div>`;
   document.getElementById('g-' + p.g).appendChild(row);
   p.row = row; p.input = row.querySelector('input'); p.input.value = S[p.k];
-  p.input.addEventListener('input', () => { S[p.k] = Number(p.input.value); saveSettings(S); render(true); });
+  p.input.addEventListener('input', () => { S[p.k] = Number(p.input.value); render(saveSettings(S) ? 'ok' : 'fail'); });
 }
 
 function render(saved){
@@ -111,12 +112,12 @@ function render(saved){
   const boss = monsterLevels(S).at(-1), others = Math.max(0, Math.round(S.monCount) - 1) * S.killBonus;
   rows.push(['Boss schaffbar?', lv(100) + others >= boss ? 'ja' : 'nein, zu stark']);
   document.getElementById('summary').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${typeof r[1] === 'number' ? 'Level ' + r[1] : r[1]}</td></tr>`).join('');
-  if (saved) { const el = document.getElementById('saved'); el.textContent = 'Gespeichert'; clearTimeout(render.t); render.t = setTimeout(() => el.textContent = '', 1200); }
+  if (saved) { const el = document.getElementById('saved'); el.textContent = saved === 'ok' ? 'Gespeichert' : 'Speichern nicht möglich (privater Modus?). Werte gelten nur hier.'; clearTimeout(render.t); render.t = setTimeout(() => el.textContent = '', 1200); }
 }
 document.getElementById('reset').onclick = () => {
-  Object.assign(S, DEFAULTS); saveSettings(S);
+  Object.assign(S, DEFAULTS); const ok = saveSettings(S);
   for (const p of P) p.input.value = S[p.k];
-  render(true);
+  render(ok ? 'ok' : 'fail');
 };
 document.getElementById('copy').onclick = async () => {
   const lines = P.map(p => p.label + ': ' + p.fmt(S[p.k]));
