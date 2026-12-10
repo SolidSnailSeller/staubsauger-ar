@@ -9,8 +9,8 @@ export const DEFAULTS = {
   monCount: 4,        // Anzahl Monster (das letzte ist der Boss)
   bossLevel: 14,      // Level des Bosses
   killBonus: 1,       // Level-Bonus pro besiegtem Monster
-  passGap: 700,
-  cellCm: 2.5,        // Rastergröße des Bodens in cm (kleiner = feiner, braucht mehr Leistung)       // ms: so lange weg, dann zählt erneutes Drüberfahren als 2. Durchgang
+  passGap: 700,       // ms: so lange weg, dann zählt erneutes Drüberfahren als 2. Durchgang
+  cellCm: 1,          // Rastergröße des Bodens in cm (kleiner = feiner, braucht mehr Leistung)
 };
 export function loadSettings(){
   let s = {};

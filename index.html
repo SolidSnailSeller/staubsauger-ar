@@ -140,7 +140,7 @@ const lineMat = new THREE.LineBasicMaterial({color:0xffffff, depthTest:false});
 let outline = null;
 
 // ---------- Zustand ----------
-const CELL = CFG.cellCm / 100; // Rastergröße (Standard 2,5 cm, einstellbar)
+const CELL = CFG.cellCm / 100; // Rastergröße (Standard 1 cm, einstellbar)
 let phase = 'search';       // search -> corners -> clean
 let floorY = null;
 let corners = [];           // {x,z}
@@ -171,7 +171,7 @@ startBtn.onclick = async () => {
   } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; return; }
   hud.classList.add('on');
   // Chrome zeigt beim Start unten einige Sekunden eine graue Vollbild-Meldung: Knöpfe solange höher
-  $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 7000);
+  $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 10000);
   renderer.xr.setSession(session);
   const viewer = await session.requestReferenceSpace('viewer');
   hitSource = await session.requestHitTestSource({space: viewer});
@@ -276,7 +276,8 @@ function paint(x, z, t){
     if (g.passes[i] === 1) { g.painted[i] = 1; g.done++; } else g.thor++;
     setPixel(i); changed = true;
   }
-  if (changed) { g.ctx.putImageData(g.img, 0, 0); g.tex.needsUpdate = true; updatePct(); updateLevel(); }
+  if (changed) { const c0 = Math.max(0, cc - rc), r0 = Math.max(0, cr - rc);   // nur den veränderten Ausschnitt neu zeichnen
+    g.ctx.putImageData(g.img, 0, 0, c0, r0, Math.min(g.cols, cc + rc + 1) - c0, Math.min(g.rows, cr + rc + 1) - r0); g.tex.needsUpdate = true; updatePct(); updateLevel(); }
 }
 
 function updatePct(){
@@ -400,8 +401,9 @@ function drawLabel(m){
 }
 function removeMonsters(){
   for (const m of monsters) { scene.remove(m.g); scene.remove(m.sockel); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
+  for (const p of puffs) scene.remove(p.s); puffs = [];
   monsters = [];
-  if (chest) { scene.remove(chest.g); chest = null; }
+  if (chest) { scene.remove(chest.g); scene.remove(chest.sockel); chest = null; }
 }
 function randomSpot(avoid, minD){
   const cells = [];
@@ -429,9 +431,10 @@ function spawnMonsters(){
 }
 function spawnChest(){
   const p = randomSpot(monsters.map(m => ({x:m.base.x, z:m.base.z})), 0.5);
-  const g = new THREE.Group(); g.add(standee('chest', 0.07));
+  const g = new THREE.Group(); const fig = standee('chest', 0.07); fig.position.y = BASE_H; g.add(fig);
   g.position.set(p.x, floorY, p.z); scene.add(g);
-  chest = {g, base:new THREE.Vector3(p.x, floorY, p.z), w:0.07 * ASPECT.chest, open:false, openT:-1e9};
+  const sockel = makeBase(0.07 * ASPECT.chest * 0.6, 0xffc04a); sockel.position.copy(g.position); scene.add(sockel);
+  chest = {g, sockel, base:new THREE.Vector3(p.x, floorY, p.z), w:0.07 * ASPECT.chest, open:false, openT:-1e9};
   floatText('Eine Schatztruhe ist erschienen!', 'up');
   statusEl.textContent = 'Alle Monster besiegt! Folge dem Pfeil zur Schatztruhe.';
 }
@@ -442,7 +445,7 @@ function touchMonsters(x, z){
     if (!m.alive) continue;
     if (Math.hypot(m.base.x - x, m.base.z - z) > m.w / 2 + brushR) continue;
     if (level >= m.lv) {
-      m.alive = false; m.dieT = now; kills++;
+      m.alive = false; m.dieT = now; kills++; heroHopT = now;
       m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; scene.add(m.corpse); drawLabel(m);
       floatText('Besiegt! +' + CFG.killBonus + ' Level', 'up'); buzz(60);
       updateLevel();
@@ -490,7 +493,35 @@ function updateArrow(){
 }
 function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
 
+// ---------- Rauchwolke ----------
+const CORPSE_MS = 10000;
+const smokeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(235,235,235,1)'); gr.addColorStop(.6, 'rgba(200,200,205,.6)'); gr.addColorStop(1, 'rgba(180,180,190,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+let puffs = [];
+function smoke(pos, size){
+  for (let i = 0; i < 9; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeTex, transparent: true, depthWrite: false}));
+    const a = Math.random() * Math.PI * 2, r = Math.random() * size * 0.4;
+    s.position.set(pos.x + Math.cos(a) * r, pos.y + size * (0.2 + Math.random() * 0.4), pos.z + Math.sin(a) * r);
+    scene.add(s);
+    puffs.push({s, t0: now + i * 40, size: size * (0.6 + Math.random() * 0.5), rise: size * (0.6 + Math.random() * 0.6)});
+  }
+  buzz(30);
+}
+function animateSmoke(){
+  puffs = puffs.filter(p => {
+    const k = (now - p.t0) / 1400;
+    if (k >= 1) { scene.remove(p.s); p.s.material.dispose(); return false; }
+    const kk = Math.max(0, k);
+    p.s.scale.setScalar(p.size * (0.4 + kk * 1.4)); p.s.position.y += p.rise / 90 * (1 - kk);
+    p.s.material.opacity = kk < .15 ? kk / .15 : 1 - (kk - .15) / .85;
+    return true;
+  });
+}
+
 function animateMonsters(){
+  animateSmoke();
   if (!monsters.length) return;
   viewCam().getWorldPosition(camPos);
   for (const m of monsters) {
@@ -498,7 +529,10 @@ function animateMonsters(){
     if (!m.alive) {                          // besiegt: kippt um, dann liegt das Skelett am Boden
       const k = Math.min(1, (now - m.dieT) / 400);
       m.g.visible = k < 1; m.g.rotation.z = k * 1.4; m.label.visible = false;
-      if (m.corpse) { m.corpse.visible = k >= 1; face(m.corpse); }
+      if (m.corpse) { m.corpse.visible = k >= 1 && !m.gone; face(m.corpse); }
+      if (!m.gone && now - m.dieT > CORPSE_MS) {   // nach 10 s: Rauchwolke, Skelett und Sockel verschwinden
+        m.gone = true; m.sockel.visible = false; smoke(m.base, m.h);
+      }
       continue;
     }
     const toCam = new THREE.Vector3(camPos.x - m.base.x, 0, camPos.z - m.base.z).normalize();
@@ -516,6 +550,7 @@ function animateMonsters(){
       const k = (now - chest.openT) / 900;
       chest.g.position.y = chest.base.y + Math.sin(Math.min(k, 1) * Math.PI) * 0.1;
       chest.g.scale.setScalar(k < 1 ? 1 + k : 0);
+      if (k >= 1 && chest.sockel.visible) { chest.sockel.visible = false; smoke(chest.base, 0.08); }
     } else chest.g.position.y = chest.base.y + Math.abs(Math.sin(now / 300)) * 0.01;
   }
 }
@@ -797,10 +832,12 @@ function nozzleAt(x, z, t){ paint(x, z, t); touchMonsters(x, z); }
 // Held-Figur steht auf Sockel in der Mitte des Düsenrings und schaut zur Kamera
 const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
 { const fig = standee('hero', 0.11 * CFG.heroScale / 100); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035 * CFG.heroScale / 100, 0xffc04a)); }
+let heroHopT = -1e9;
 function updateHero(){
   hero.visible = nozzle.visible && phase === 'clean';
   if (!hero.visible) return;
-  hero.position.set(nozzle.position.x, floorY, nozzle.position.z);
+  const hk = (now - heroHopT) / 450;            // kurzer Siegessprung
+  hero.position.set(nozzle.position.x, floorY + (hk >= 0 && hk < 1 ? Math.sin(hk * Math.PI) * 0.05 * CFG.heroScale / 100 : 0), nozzle.position.z);
   viewCam().getWorldPosition(camPos);
   hero.lookAt(camPos.x, hero.position.y, camPos.z);
 }
