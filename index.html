@@ -68,6 +68,7 @@ button:disabled{opacity:.4}
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
   <button id="test" class="sec">Ohne AR testen (Maus = Düse)</button>
+  <p style="font-size:14px"><a href="einstellungen.html" style="color:var(--mint)">Spielwerte einstellen</a>: Größen, Erfahrung, Monster, Level-Tempo.</p>
   <p style="font-size:14px"><a href="marker.html" style="color:var(--mint)">Marker zum Ausdrucken</a>: damit merkt sich die App deinen Raum, und du musst ihn nicht jedes Mal neu abstecken.</p>
   <p style="font-size:14px">Läuft mit Chrome auf Android-Handys mit ARCore (z. B. Samsung A54). iPhone-Safari kann das noch nicht.</p>
 </div>
@@ -105,6 +106,8 @@ button:disabled{opacity:.4}
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import {loadSettings, monsterLevels, monsterHeights} from './settings.js';
+const CFG = loadSettings();
 
 const $ = id => document.getElementById(id);
 const startBtn = $('start'), msg = $('msg'), hud = $('hud'), statusEl = $('status');
@@ -139,7 +142,7 @@ let phase = 'search';       // search -> corners -> clean
 let floorY = null;
 let corners = [];           // {x,z}
 let grid = null;            // {minX,minZ,cols,rows,inside,painted,passes,seen,total,done,thor,tex,ctx,img,mesh}
-const PASS_GAP = 700;       // ms: so lange weg, dann zählt das nächste Drüberfahren als neuer Durchgang
+const PASS_GAP = CFG.passGap;       // ms: so lange weg, dann zählt das nächste Drüberfahren als neuer Durchgang
 let testMode = false;
 let brushR = 0.15;          // Radius = halbe Düsenbreite
 let aimMode = 'look';       // 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
@@ -317,15 +320,15 @@ function updateUI(){
 // ---------- Held: Level durch Saugen ----------
 // Punkte 0–100: 70 % zählt die gesaugte Fläche, 30 % die Gründlichkeit (Anteil 2× gesaugt).
 // Alle 8 Punkte ein Level, jedes besiegte Monster gibt +1 Level.
-const PTS_PER_LEVEL = 8;
+const PTS_PER_LEVEL = 100 / CFG.levelsPerRoom;
 let kills = 0, level = 1;
 function score(){
   if (!grid) return 0;
-  return grid.done / grid.total * 70 + grid.thor / grid.total * 30;
+  return grid.done / grid.total * CFG.xpFirst + grid.thor / grid.total * (100 - CFG.xpFirst);
 }
 function updateLevel(){
   const s = score();
-  const newLevel = 1 + Math.floor(s / PTS_PER_LEVEL) + kills;
+  const newLevel = 1 + Math.floor(s / PTS_PER_LEVEL + 1e-9) + kills * CFG.killBonus;
   $('lvl').textContent = 'Level ' + newLevel;
   $('lvlfill').style.width = (s % PTS_PER_LEVEL) / PTS_PER_LEVEL * 100 + '%';
   if (newLevel !== level) {
@@ -335,8 +338,8 @@ function updateLevel(){
 }
 
 // ---------- Monster (Grafiken aus „Pocket Dungeon Crawler“) ----------
-const MON_LEVELS = [2, 4, 7, 14];          // das letzte ist der große Boss
-const MON_HEIGHTS = [0.07, 0.084, 0.098, 0.168]; // Höhe in Metern
+const MON_LEVELS = monsterLevels(CFG);     // das letzte ist der große Boss
+const MON_HEIGHTS = monsterHeights(CFG);   // Höhe in Metern
 const BASE_H = 0.01;                       // Sockelhöhe
 let monsters = [], chest = null;
 let lastBlock = -1e9;
@@ -371,7 +374,7 @@ function makeMonster(lv, h, boss){
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const tex = new THREE.CanvasTexture(cv);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true}));
-  label.renderOrder = 20; label.scale.set(0.12, 0.06, 1); scene.add(label);
+  label.renderOrder = 20; label.scale.set(0.12 * CFG.labelScale / 100, 0.06 * CFG.labelScale / 100, 1); scene.add(label);
   scene.add(g);
   const m = {g, body, sockel: base, label, cv, tex, lv, h, w: body.userData.w, boss, base:new THREE.Vector3(), alive:true, lungeT:-1e9, dieT:-1e9, corpse:null};
   drawLabel(m); return m;
@@ -433,7 +436,7 @@ function touchMonsters(x, z){
     if (level >= m.lv) {
       m.alive = false; m.dieT = now; kills++;
       m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; scene.add(m.corpse); drawLabel(m);
-      floatText('Besiegt! +1 Level', 'up'); buzz(60);
+      floatText('Besiegt! +' + CFG.killBonus + ' Level', 'up'); buzz(60);
       updateLevel();
       const left = monsters.filter(n => n.alive).length;
       if (left) statusEl.textContent = 'Stark! Noch ' + left + ' Monster im Raum.';
@@ -497,7 +500,7 @@ function animateMonsters(){
     m.g.position.set(m.base.x + toCam.x * lunge * m.h, m.base.y + hop + lunge * 0.4 * m.h, m.base.z + toCam.z * lunge * m.h);
     face(m.g);
     m.body.material.color.set(lunge > 0 ? 0xff4030 : (m.boss ? 0xffb4a8 : 0xffffff));
-    m.label.position.set(m.base.x, m.base.y + BASE_H + m.h + 0.05, m.base.z);
+    m.label.position.set(m.base.x, m.base.y + BASE_H + m.h + 0.02 + 0.03 * CFG.labelScale / 100, m.base.z);
   }
   if (chest) {
     chest.g.lookAt(camPos.x, chest.g.position.y, camPos.z);
@@ -690,7 +693,7 @@ function nozzleAt(x, z, t){ paint(x, z, t); touchMonsters(x, z); }
 
 // Held-Figur steht auf Sockel in der Mitte des Düsenrings und schaut zur Kamera
 const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
-{ const fig = standee('hero', 0.11); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035, 0xffc04a)); }
+{ const fig = standee('hero', 0.11 * CFG.heroScale / 100); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035 * CFG.heroScale / 100, 0xffc04a)); }
 function updateHero(){
   hero.visible = nozzle.visible && phase === 'clean';
   if (!hero.visible) return;

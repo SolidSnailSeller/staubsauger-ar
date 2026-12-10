@@ -1,0 +1,37 @@
+// Gemeinsame Spielwerte für index.html und einstellungen.html (im Handy gespeichert)
+export const KEY = 'saugArEinstellungen';
+export const DEFAULTS = {
+  monScale: 100,      // Monstergröße in %
+  heroScale: 100,     // Heldengröße in %
+  labelScale: 100,    // Größe der Level-Schilder in %
+  xpFirst: 70,        // Anteil der Erfahrung fürs erste Saugen in % (Rest: zweites Drüberfahren)
+  levelsPerRoom: 12,  // so viele Level bringt ein komplett und gründlich gesaugter Raum
+  monCount: 4,        // Anzahl Monster (das letzte ist der Boss)
+  bossLevel: 14,      // Level des Bosses
+  killBonus: 1,       // Level-Bonus pro besiegtem Monster
+  passGap: 700,       // ms: so lange weg, dann zählt erneutes Drüberfahren als 2. Durchgang
+};
+export function loadSettings(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) {}
+  const out = {...DEFAULTS};
+  for (const k in DEFAULTS) if (typeof s[k] === 'number' && isFinite(s[k])) out[k] = s[k];
+  return out;
+}
+export function saveSettings(s){ localStorage.setItem(KEY, JSON.stringify(s)); }
+// Monsterlevel: normale Monster von 2 bis etwa halbes Bosslevel verteilt, zuletzt der Boss
+export function monsterLevels(s){
+  const n = Math.max(1, Math.round(s.monCount)), boss = Math.max(1, Math.round(s.bossLevel));
+  const lv = [];
+  const top = Math.max(2, Math.round(boss / 2));
+  for (let i = 0; i < n - 1; i++) lv.push(n === 2 ? 2 : Math.round(2 + (top - 2) * i / (n - 2)));
+  lv.push(boss);
+  return lv;
+}
+// Höhe in Metern je Monster (vor Skalierung): normale 7–10 cm, Boss 17 cm
+export function monsterHeights(s){
+  const n = Math.max(1, Math.round(s.monCount)), f = s.monScale / 100, h = [];
+  for (let i = 0; i < n - 1; i++) h.push((0.07 + (n > 2 ? 0.028 * i / (n - 2) : 0)) * f);
+  h.push(0.168 * f);
+  return h;
+}

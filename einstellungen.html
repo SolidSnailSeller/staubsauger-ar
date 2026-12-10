@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saug-AR Spielwerte</title>
+<style>
+:root{--bg:#0f1a2b;--ink:#eef3fb;--mint:#3ee6a0;--coral:#ff6b5a;--gold:#ffc04a;--card:#17243a;--line:#26364f;--dim:#9fb0c8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:22px 16px 120px}
+h1{font-size:28px;line-height:1.1;margin:0 0 6px}
+.lead{color:var(--dim);margin:0 0 18px;font-size:15px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:26px 0 8px}
+.card{background:var(--card);border-radius:16px;padding:6px 16px}
+.row{padding:12px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.head b{font-weight:600}
+.val{font-weight:800;font-size:20px;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.val.changed::after{content:" •";color:var(--gold)}
+.note{color:var(--dim);font-size:13px;margin-top:2px}
+input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--mint);height:28px}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:6px}
+.split i{display:block;height:100%}
+.legend{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:4px}
+.mons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mon{background:#2b2f38;border:2px solid var(--coral);border-radius:999px;padding:2px 10px;font-weight:700;font-size:14px}
+.mon.boss{border-color:var(--gold)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0}
+td{padding:5px 0;border-bottom:1px solid var(--line)}td+td{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+tr:last-child td{border:0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(15,26,43,.95);border-top:1px solid var(--line);padding:12px 16px}
+.bar div{max-width:560px;margin:0 auto;display:flex;gap:8px}
+button,a.btn{flex:1;font:inherit;font-weight:600;min-height:48px;border-radius:14px;border:0;background:var(--mint);color:#06281a;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+button.sec{background:#26364f;color:var(--ink)}
+#saved{color:var(--mint);font-size:14px;height:18px;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Spielwerte</h1>
+  <p class="lead">Regler verschieben, die Werte werden sofort im Handy gespeichert. Sie gelten ab dem nächsten Start des Spiels. Ein gelber Punkt heißt: anders als der Standard.</p>
+
+  <h2>Figuren</h2>
+  <div class="card" id="g-fig"></div>
+
+  <h2>Erfahrung</h2>
+  <div class="card" id="g-xp"></div>
+
+  <h2>Monster</h2>
+  <div class="card" id="g-mon"></div>
+
+  <h2>Was das bedeutet</h2>
+  <div class="card" style="padding:12px 16px">
+    <table id="summary"></table>
+    <div class="note">Ohne Monster-Bonus. Jedes besiegte Monster bringt zusätzlich seinen Bonus.</div>
+  </div>
+  <div id="saved"></div>
+</main>
+<div class="bar"><div><button class="sec" id="reset">Zurücksetzen</button><a class="btn" href="index.html">Zum Spiel</a></div></div>
+
+<script type="module">
+import {DEFAULTS, loadSettings, saveSettings, monsterLevels, monsterHeights} from './settings.js';
+const S = loadSettings();
+const P = [
+  {g:'fig', k:'monScale', label:'Größe der Monster', min:30, max:300, step:10, fmt:v => v + ' %', note:() => {
+    const h = monsterHeights(S); return 'Normale ' + Math.round(h[0]*100) + (h.length > 2 ? '–' + Math.round(h[h.length-2]*100) : '') + ' cm, Boss ' + Math.round(h.at(-1)*100) + ' cm hoch'; }},
+  {g:'fig', k:'heroScale', label:'Größe des Helden', min:30, max:300, step:10, fmt:v => v + ' %', note:() => Math.round(11 * S.heroScale / 100) + ' cm hoch'},
+  {g:'fig', k:'labelScale', label:'Größe der Level-Schilder', min:50, max:300, step:10, fmt:v => v + ' %', note:() => Math.round(12 * S.labelScale / 100) + ' cm breit'},
+  {g:'xp', k:'xpFirst', label:'Verteilung der Erfahrung', min:0, max:100, step:5, fmt:v => v + ' / ' + (100 - v), split:true,
+    note:() => 'Erstes Saugen einer Stelle bringt ' + S.xpFirst + ' %, zweites Drüberfahren ' + (100 - S.xpFirst) + ' % der Erfahrung.'},
+  {g:'xp', k:'levelsPerRoom', label:'Level-Geschwindigkeit', min:3, max:40, step:1, fmt:v => v + ' Level',
+    note:() => 'So viele Level bringt ein Raum, der komplett und überall zweimal gesaugt ist. Mehr = schneller leveln.'},
+  {g:'xp', k:'passGap', label:'Pause bis „zweites Mal“ zählt', min:300, max:3000, step:100, fmt:v => (v/1000).toFixed(1).replace('.', ',') + ' s',
+    note:() => 'So lange muss die Düse weg sein, bevor erneutes Drüberfahren als zweiter Durchgang zählt.'},
+  {g:'mon', k:'monCount', label:'Anzahl Monster', min:1, max:10, step:1, fmt:v => v, mons:true, note:() => 'Das letzte ist immer der Boss.'},
+  {g:'mon', k:'bossLevel', label:'Level des Bosses', min:2, max:40, step:1, fmt:v => 'Lv ' + v, note:() => 'Die anderen Monster verteilen sich von Lv 2 bis etwa zur Hälfte davon.'},
+  {g:'mon', k:'killBonus', label:'Bonus pro besiegtem Monster', min:0, max:5, step:1, fmt:v => '+' + v + ' Level', note:() => ''},
+];
+
+for (const p of P) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<div class="head"><b>${p.label}</b><span class="val"></span></div>
+    <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${p.label}">
+    ${p.split ? '<div class="split"><i style="background:var(--mint)"></i><i style="background:#14aa5f"></i></div><div class="legend"><span>Erstes Saugen</span><span>Zweites Drüberfahren</span></div>' : ''}
+    ${p.mons ? '<div class="mons"></div>' : ''}
+    <div class="note"></div>`;
+  document.getElementById('g-' + p.g).appendChild(row);
+  p.row = row; p.input = row.querySelector('input'); p.input.value = S[p.k];
+  p.input.addEventListener('input', () => { S[p.k] = Number(p.input.value); saveSettings(S); render(true); });
+}
+
+function render(saved){
+  for (const p of P) {
+    const v = p.row.querySelector('.val'); v.textContent = p.fmt(S[p.k]); v.classList.toggle('changed', S[p.k] !== DEFAULTS[p.k]);
+    p.row.querySelector('.note').textContent = p.note();
+    if (p.split) { const [a, b] = p.row.querySelectorAll('.split i'); a.style.width = S.xpFirst + '%'; b.style.width = (100 - S.xpFirst) + '%'; }
+    if (p.mons) p.row.querySelector('.mons').innerHTML = monsterLevels(S).map((l, i, all) => `<span class="mon${i === all.length - 1 ? ' boss' : ''}">${i === all.length - 1 ? 'Boss ' : 'Lv '}${l}</span>`).join('');
+  }
+  const lv = pts => 1 + Math.floor(pts / (100 / S.levelsPerRoom) + 1e-9);
+  const rows = [
+    ['Halber Raum einmal gesaugt', lv(50 * S.xpFirst / 100)],
+    ['Ganzer Raum einmal gesaugt', lv(S.xpFirst)],
+    ['Ganzer Raum, halb gründlich', lv(S.xpFirst + (100 - S.xpFirst) / 2)],
+    ['Ganzer Raum, überall 2× gesaugt', lv(100)],
+    ['Höchstes Level mit allen Monster-Boni', lv(100) + S.killBonus * Math.max(0, Math.round(S.monCount))],
+  ];
+  const boss = monsterLevels(S).at(-1), others = Math.max(0, Math.round(S.monCount) - 1) * S.killBonus;
+  rows.push(['Boss schaffbar?', lv(100) + others >= boss ? 'ja' : 'nein, zu stark']);
+  document.getElementById('summary').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${typeof r[1] === 'number' ? 'Level ' + r[1] : r[1]}</td></tr>`).join('');
+  if (saved) { const el = document.getElementById('saved'); el.textContent = 'Gespeichert'; clearTimeout(render.t); render.t = setTimeout(() => el.textContent = '', 1200); }
+}
+document.getElementById('reset').onclick = () => {
+  Object.assign(S, DEFAULTS); saveSettings(S);
+  for (const p of P) p.input.value = S[p.k];
+  render(true);
+};
+render(false);
+</script>
+</body>
+</html>
