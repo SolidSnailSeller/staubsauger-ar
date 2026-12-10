@@ -56,8 +56,9 @@ button.sec{background:#26364f;color:var(--ink)}
     <div class="note">Ohne Monster-Bonus. Jedes besiegte Monster bringt zusätzlich seinen Bonus.</div>
   </div>
   <div id="saved"></div>
+  <textarea id="copyText" readonly style="display:none;width:100%;height:120px;margin-top:10px;background:#17243a;color:#eef3fb;border:1px solid #26364f;border-radius:12px;padding:10px;font:14px/1.4 ui-monospace,monospace"></textarea>
 </main>
-<div class="bar"><div><button class="sec" id="reset">Zurücksetzen</button><a class="btn" href="index.html">Zum Spiel</a></div></div>
+<div class="bar"><div><button class="sec" id="reset">Zurücksetzen</button><button class="sec" id="copy">Werte kopieren</button><a class="btn" href="index.html">Zum Spiel</a></div></div>
 
 <script type="module">
 import {DEFAULTS, loadSettings, saveSettings, monsterLevels, monsterHeights} from './settings.js';
@@ -114,6 +115,16 @@ document.getElementById('reset').onclick = () => {
   Object.assign(S, DEFAULTS); saveSettings(S);
   for (const p of P) p.input.value = S[p.k];
   render(true);
+};
+document.getElementById('copy').onclick = async () => {
+  const lines = P.map(p => p.label + ': ' + p.fmt(S[p.k]));
+  const text = 'Saug-AR Spielwerte\n' + lines.join('\n') + '\nCode: ' + JSON.stringify(S);
+  const el = document.getElementById('saved');
+  const btn = document.getElementById('copy');
+  try { await navigator.clipboard.writeText(text); el.textContent = 'Kopiert. Jetzt einfach im Chat einfügen.'; btn.textContent = 'Kopiert ✓'; setTimeout(() => btn.textContent = 'Werte kopieren', 2000); }
+  catch(e) { const ta = document.getElementById('copyText'); ta.style.display = 'block'; ta.value = text; ta.select();
+             el.textContent = 'Kopieren ging nicht automatisch: Text unten markieren und kopieren.'; ta.scrollIntoView(); }
+  clearTimeout(render.t); render.t = setTimeout(() => el.textContent = '', 4000);
 };
 render(false);
 </script>
