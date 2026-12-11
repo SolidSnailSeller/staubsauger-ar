@@ -13,12 +13,13 @@ export const DEFAULTS = {
   cellCm: 1,          // Rastergröße des Bodens in cm (kleiner = feiner, braucht mehr Leistung)
   uiHide: 6,          // s ohne Bedienung, dann blenden Anzeige und Knöpfe aus (0 = nie)
   walkTol: 5,         // cm: so stark wird die Spur beim Wände-Ablaufen zu geraden Wänden vereinfacht
+  sinkS: 5,           // s: so lange liegt ein besiegtes Monster, dann versinkt es im Boden
 };
 // Erlaubte Bereiche (auch für die Regler auf der Einstellungsseite)
 export const RANGES = {
   monScale: [30, 300], heroScale: [30, 300], labelScale: [50, 300], xpFirst: [0, 100], levelsPerRoom: [3, 40],
   monCount: [1, 10], bossLevel: [2, 40], killBonus: [0, 5], passGap: [300, 3000], cellCm: [1, 5],
-  uiHide: [0, 30], walkTol: [2, 15],
+  uiHide: [0, 30], walkTol: [2, 15], sinkS: [1, 60],
 };
 export function loadSettings(){
   let s = {};

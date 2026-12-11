@@ -131,6 +131,7 @@ const startBtn = $('start'), msg = $('msg'), hud = $('hud'), statusEl = $('statu
 
 // ---------- Szene ----------
 const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.localClippingEnabled = true;   // für versinkende Monster (unter dem Boden abgeschnitten)
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
@@ -439,7 +440,6 @@ function drawLabel(m){
 }
 function removeMonsters(){
   for (const m of monsters) { scene.remove(m.g); scene.remove(m.sockel); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
-  for (const p of puffs) scene.remove(p.s); puffs = [];
   monsters = [];
   if (chest) { scene.remove(chest.g); scene.remove(chest.sockel); chest = null; }
 }
@@ -531,35 +531,11 @@ function updateArrow(){
 }
 function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
 
-// ---------- Rauchwolke ----------
-const CORPSE_MS = 10000;
-const smokeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(235,235,235,1)'); gr.addColorStop(.6, 'rgba(200,200,205,.6)'); gr.addColorStop(1, 'rgba(180,180,190,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-let puffs = [];
-function smoke(pos, size){
-  for (let i = 0; i < 9; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeTex, transparent: true, depthWrite: false}));
-    const a = Math.random() * Math.PI * 2, r = Math.random() * size * 0.4;
-    s.position.set(pos.x + Math.cos(a) * r, pos.y + size * (0.2 + Math.random() * 0.4), pos.z + Math.sin(a) * r);
-    scene.add(s);
-    puffs.push({s, t0: now + i * 40, size: size * (0.6 + Math.random() * 0.5), rise: size * (0.6 + Math.random() * 0.6)});
-  }
-  buzz(30);
-}
-function animateSmoke(){
-  puffs = puffs.filter(p => {
-    const k = (now - p.t0) / 1400;
-    if (k >= 1) { scene.remove(p.s); p.s.material.dispose(); return false; }
-    const kk = Math.max(0, k);
-    p.s.scale.setScalar(p.size * (0.4 + kk * 1.4)); p.s.position.y += p.rise / 90 * (1 - kk);
-    p.s.material.opacity = kk < .15 ? kk / .15 : 1 - (kk - .15) / .85;
-    return true;
-  });
-}
+// ---------- Besiegte Monster versinken im Boden ----------
+const SINK_MS = 1500;                      // Dauer des Versinkens
+function clipAll(obj, plane){ obj.traverse(o => { if (o.material) { o.material.clippingPlanes = [plane]; o.material.needsUpdate = true; } }); }
 
 function animateMonsters(){
-  animateSmoke();
   if (!monsters.length) return;
   viewCam().getWorldPosition(camPos);
   for (const m of monsters) {
@@ -568,8 +544,13 @@ function animateMonsters(){
       const k = Math.min(1, (now - m.dieT) / 400);
       m.g.visible = k < 1; m.g.rotation.z = k * 1.4; m.label.visible = false;
       if (m.corpse) { m.corpse.visible = k >= 1 && !m.gone; face(m.corpse); }
-      if (!m.gone && now - m.dieT > CORPSE_MS) {   // nach 10 s: Rauchwolke, Skelett und Sockel verschwinden
-        m.gone = true; m.sockel.visible = false; smoke(m.base, m.h);
+      const sk = (now - m.dieT - CFG.sinkS * 1000) / SINK_MS;   // nach CFG.sinkS s: Skelett und Sockel versinken im Boden
+      if (sk > 0 && !m.gone) {
+        if (!m.clip) { m.clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -m.base.y); clipAll(m.sockel, m.clip); if (m.corpse) clipAll(m.corpse, m.clip); }
+        const e = Math.min(1, sk), d = e * e * (m.h * 0.55 + BASE_H + 0.005);   // langsam anfangen, dann schneller
+        m.sockel.position.y = m.base.y - d;
+        if (m.corpse) m.corpse.position.y = m.base.y + BASE_H - d;
+        if (e >= 1) { m.gone = true; m.sockel.visible = false; if (m.corpse) m.corpse.visible = false; }
       }
       continue;
     }
@@ -588,7 +569,7 @@ function animateMonsters(){
       const k = (now - chest.openT) / 900;
       chest.g.position.y = chest.base.y + Math.sin(Math.min(k, 1) * Math.PI) * 0.1;
       chest.g.scale.setScalar(k < 1 ? 1 + k : 0);
-      if (k >= 1 && chest.sockel.visible) { chest.sockel.visible = false; smoke(chest.base, 0.08); }
+      if (k >= 1 && chest.sockel.visible) chest.sockel.visible = false;
     } else chest.g.position.y = chest.base.y + Math.abs(Math.sin(now / 300)) * 0.01;
   }
 }
