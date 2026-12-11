@@ -53,12 +53,20 @@ button:disabled{opacity:.4}
 #flash{position:absolute;inset:0;box-shadow:inset 0 0 90px 30px rgba(255,60,40,.85);opacity:0;transition:opacity .4s}
 #flash.on{opacity:1;transition:none}
 #test{width:100%}
-#spielart{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 4px}
-#spielart label{display:block;background:#1b2a42;border:2px solid #26364f;border-radius:14px;padding:10px 12px;cursor:pointer;font-size:14px;color:#c7d3e6;line-height:1.35}
-#spielart label b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}
+#spielart{position:relative;display:grid;grid-template-columns:1fr 1fr;margin:16px 0 6px;background:#1b2a42;border:2px solid #26364f;border-radius:999px;padding:4px}
+#spielart::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--mint);transition:transform .25s}
+#spielart:has(#modeTrain:checked)::before{transform:translateX(100%)}
+#spielart label{position:relative;z-index:1;text-align:center;padding:10px 6px;cursor:pointer;font-weight:800;font-size:17px;color:#c7d3e6}
+#spielart label:has(input:checked){color:#06281a}
 #spielart input{position:absolute;opacity:0;pointer-events:none}
-#spielart label:has(input:checked){border-color:var(--mint);background:#173a3a}
-#spielart label:has(input:focus-visible){outline:2px solid var(--mint);outline-offset:2px}
+#spielart:has(input:focus-visible){outline:2px solid var(--mint);outline-offset:3px}
+#modeInfo{font-size:14px;min-height:42px}
+#result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,380px);background:rgba(15,26,43,.95);border:2px solid var(--mint);border-radius:20px;padding:18px 18px 14px;text-align:center;pointer-events:auto}
+#result h2{margin:0 0 4px;font-size:28px;line-height:1.1;color:var(--mint)}
+#result img{width:84px}
+#result table{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:16px}
+#result td{padding:3px 0;border-bottom:1px solid #26364f;text-align:left}#result td+td{text-align:right;font-weight:700}
+#result .btns{display:flex;gap:8px}#result .btns button{flex:1;min-height:44px;padding:6px 8px}
 #warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 #arrow{position:absolute;left:50%;bottom:220px;transform:translateX(-50%);text-align:center;pointer-events:none;filter:drop-shadow(0 2px 4px #000)}
 #arrow svg{width:72px;height:72px;display:block;margin:0 auto;transition:transform .08s linear}
@@ -69,17 +77,18 @@ button:disabled{opacity:.4}
 <div id="intro">
   <img src="assets/held.webp" alt="" style="width:120px;float:right;margin:-6px 0 6px 10px">
   <h1>Saug-AR Prototyp</h1>
-  <p>Das Handy erkennt den Boden, und beim Saugen färbt sich die Fläche grün. Durch Saugen steigt dein Level, und damit besiegst du die Staubmonster.</p>
+  <p>Das Handy erkennt den Boden, und beim Saugen färbt sich die Fläche grün. Zuerst fährst du mit der Düse einmal die Ränder des Raums ab, dann geht es los.</p>
   <div id="spielart" role="radiogroup" aria-label="Spielart">
-    <label><input type="radio" name="spielart" value="room" id="modeRoom"><b>Raum abstecken</b>Erst den Raum festlegen, dann zeigt das Spiel Prozent und Restfläche.</label>
-    <label><input type="radio" name="spielart" value="free" id="modeFree"><b>Freies Spiel</b>Einfach lossaugen. Die Fläche entsteht beim Saugen, gezählt wird in m².</label>
+    <label><input type="radio" name="spielart" value="dungeon" id="modeDungeon">Dungeon</label>
+    <label><input type="radio" name="spielart" value="training" id="modeTrain">Training</label>
   </div>
+  <p id="modeInfo"></p>
   <ol>
     <li>Auf „AR starten“ tippen und Kamera erlauben.</li>
-    <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
-    <li><b>Raum abstecken:</b> Ring auf eine Raumecke setzen und tippen, so alle Ecken, dann „Fläche fertig“. Oder „Wände ablaufen“: mit dem Ring (der Düse) einmal an allen Wänden entlangfahren, bis du wieder am Start bist.<br><b>Freies Spiel:</b> einmal tippen, wenn der Ring auf dem Boden liegt.</li>
-    <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün und zählt als gründlich.</li>
-    <li>Es erscheinen nacheinander Staubmonster (im freien Spiel immer in deiner Nähe vor dir) mit einem Level-Schild, das Level steigt bis zum Boss. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark. Nach jedem Sieg taucht kurz darauf das nächste an einer zufälligen Stelle auf. Der Pfeil zeigt zum aktuellen Monster, nach dem Boss zur Schatztruhe.</li>
+    <li>Handy langsam schwenken, bis der Boden erkannt ist.</li>
+    <li><b>Ränder abfahren:</b> mit dem grünen Ring (der Düse) einmal an allen Wänden entlang. Zurück im gelben Startkreis ist der Raum fertig. Andere Wege: „Ecken antippen“ oder „Raum laden“ (Marker).</li>
+    <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün.</li>
+    <li><b>Dungeon:</b> Du betrittst den Dungeon, Staubmonster erscheinen nacheinander bis zum Boss. Saugen bringt Level. Grünes Schild: mit dem Ring drüberfahren, besiegt. Rot: noch zu stark. Ist der Boss besiegt, ist der Dungeon abgeschlossen.<br><b>Training:</b> keine Monster. Es zählt, alles gleichmäßig zu saugen: jede Stelle zwei- bis dreimal (dunkelgrün). Gelb heißt zu oft. „Auswertung“ zeigt dein Ergebnis.</li>
   </ol>
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
@@ -96,6 +105,7 @@ button:disabled{opacity:.4}
       <div id="pctrow"><span id="pct">–</span><span id="area"></span></div>
       <div id="bar"><i id="barfill"></i></div>
     </div>
+    <div id="evenrow" class="hide"><div class="hprow"><b id="evenTxt">Gleichmäßig 0 %</b><span id="overTxt"></span></div><div class="hp"><i id="evenfill" style="width:0"></i></div></div>
     <div id="lvlrow" class="hide">
       <div style="display:flex;gap:10px;align-items:center"><img src="assets/held.webp" alt="" width="52" height="49" id="heroImg">
       <div style="flex:1"><div class="hprow"><b id="lvl">Level 1</b><span>nächstes Level</span></div><div class="hp"><i id="lvlfill" style="width:0"></i></div></div></div>
@@ -107,6 +117,8 @@ button:disabled{opacity:.4}
   <div id="flash"></div>
   <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
+  <div id="result" class="hide"><img src="assets/held.webp" alt=""><h2 id="resTitle"></h2><div id="resSub"></div><table id="resTable"></table>
+    <div class="btns"><button id="resGo">Weitersaugen</button><button id="resAgain" class="sec">Nochmal</button></div></div>
   <div id="bottom">
     <button id="walk" class="sec hide">Wände ablaufen</button>
     <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
@@ -114,6 +126,8 @@ button:disabled{opacity:.4}
     <button id="walkTol" class="sec hide">Glättung: 5 cm</button>
     <button id="walkAgain" class="sec hide">Nochmal</button>
     <button id="walkCancel" class="sec hide">Abbrechen</button>
+    <button id="noRoom" class="sec hide">Ohne Raum saugen</button>
+    <button id="showRes" class="hide">Auswertung</button>
     <button id="undo" class="sec">Ecke zurück</button>
     <button id="done" disabled>Fläche fertig</button>
     <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
@@ -134,15 +148,23 @@ button:disabled{opacity:.4}
 import * as THREE from 'three';
 import {loadSettings, monsterLevels, monsterHeights} from './settings.js';
 const CFG = loadSettings();
-// Spielart: 'room' = Raum abstecken (Prozent), 'free' = freies Spiel (Fläche entsteht beim Saugen, m²)
-const MODE_KEY = 'saugArSpielart';
-let FREE = false;
-{ let m = 'room'; try { m = localStorage.getItem(MODE_KEY) === 'free' ? 'free' : 'room'; } catch(e) {}
-  document.getElementById(m === 'free' ? 'modeFree' : 'modeRoom').checked = true; }
+// Kippschalter Spielart: 'dungeon' = erst Ränder abfahren, dann Monster bis zum Boss;
+// 'training' = keine Monster, es zählt gleichmäßiges Saugen. FREE = Training ohne Raum (Fläche entsteht beim Saugen, m²).
+const MODE_KEY = 'saugArSpielart2';
+let TRAIN = false, FREE = false;
+const MODE_INFO = {
+  dungeon: 'Erst die Ränder abfahren, zurück am Start betrittst du den Dungeon. Monster erscheinen nacheinander, mit dem Boss ist der Dungeon geschafft.',
+  training: 'Keine Monster. Saug den Raum gleichmäßig: jede Stelle zwei- bis dreimal. Am Ende zeigt die Auswertung, wie gleichmäßig es war.'
+};
+{ let m = 'dungeon'; try { if (localStorage.getItem(MODE_KEY) === 'training') m = 'training'; } catch(e) {}
+  document.getElementById(m === 'training' ? 'modeTrain' : 'modeDungeon').checked = true; }
 function readMode(){
-  FREE = document.getElementById('modeFree').checked;
-  try { localStorage.setItem(MODE_KEY, FREE ? 'free' : 'room'); } catch(e) {}
+  TRAIN = document.getElementById('modeTrain').checked;
+  document.getElementById('modeInfo').textContent = MODE_INFO[TRAIN ? 'training' : 'dungeon'];
+  try { localStorage.setItem(MODE_KEY, TRAIN ? 'training' : 'dungeon'); } catch(e) {}
 }
+readMode();
+for (const r of document.querySelectorAll('#spielart input')) r.onchange = readMode;
 
 const $ = id => document.getElementById(id);
 const startBtn = $('start'), msg = $('msg'), hud = $('hud'), statusEl = $('status');
@@ -221,18 +243,18 @@ startBtn.onclick = async () => {
     msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return;
   }
   camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
-  if (FREE) { $('cleanbox').classList.add('hide'); }
+  if (phase === 'search' && !grid && !free && !corners.length) startWalk();   // Standard: erst die Ränder abfahren
   updateUI();
   session.addEventListener('select', onSelect);
   session.addEventListener('end', () => {
     hud.classList.remove('on'); hitSource = null; session = null; glBinding = null; camFb = null;
-    msg.textContent = FREE ? 'AR beendet. Mit „AR starten“ geht es weiter (gesaugte Fläche bleibt bis zum Neuladen der Seite).' : 'AR beendet. Mit „AR starten“ geht es weiter (abgesteckter Raum bleibt bis zum Neuladen der Seite).';
+    msg.textContent = 'AR beendet. Mit „AR starten“ geht es weiter (Raum und gesaugte Fläche bleiben bis zum Neuladen der Seite).';
   });
   if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
 };
 
 // Tippen auf Knöpfe soll keine Ecke setzen
-hud.addEventListener('beforexrselect', e => { if (e.target.closest('button')) e.preventDefault(); });
+hud.addEventListener('beforexrselect', e => { if (e.target.closest('button,#result')) e.preventDefault(); });
 
 // ---------- Ecken setzen ----------
 function onSelect(){
@@ -296,10 +318,11 @@ $('done').onclick = () => {
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
   mesh.position.set(minX + cols*CELL/2, floorY + 0.001, minZ + rows*CELL/2);
   scene.add(mesh);
-  grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, tex, ctx, img, mesh};
+  grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, even:0, over:0, tex, ctx, img, mesh};
   for (let i = 0; i < inside.length; i++) setPixel(i);
   ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
-  phase = 'clean'; reticle.visible = false; updateUI(); spawnMonsters(); updatePct();
+  phase = 'clean'; reticle.visible = false; cleanStartT = now; updateUI(); spawnMonsters(); updatePct();
+  if (!TRAIN) { floatText('Du betrittst den Dungeon!', 'up'); buzz([80, 60, 80]); statusEl.textContent = 'Du bist im Dungeon. Saugen bringt Level, gleich erscheint das erste Monster.'; }
 };
 
 // Bildzeile 0 = kleinste z (Plane nach rotateX(-90°) + flipY der Textur)
@@ -307,9 +330,21 @@ function setPixel(i){
   const c = i % grid.cols, r = (i / grid.cols) | 0;
   const p = (r * grid.cols + c) * 4, d = grid.img.data;
   if (!grid.inside[i]) { d[p+3] = 0; return; }
-  if (grid.passes[i] >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
-  else if (grid.painted[i]) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
+  passColor(d, p, grid.passes[i]);
+}
+// Farbe nach Anzahl Durchgänge: 0 rot (offen), 1 hellgrün, 2–3 dunkelgrün; Training: ab OVER gelb (zu oft)
+const OVER = 4, PASS_MAX = 250;
+function passColor(d, p, n){
+  if (n >= OVER && TRAIN) { d[p]=255; d[p+1]=192; d[p+2]=74; d[p+3]=200; }
+  else if (n >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
+  else if (n === 1) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
   else { d[p]=255; d[p+1]=107; d[p+2]=90; d[p+3]=70; }
+}
+// Ein neuer Durchgang über eine Zelle: Zähler für Fläche, gründlich (≥2), gleichmäßig (2–3) und zu oft (≥OVER)
+function countPass(st, n){
+  if (n === 1) st.done++;
+  else if (n === 2) { st.thor++; st.even++; }
+  else if (n === OVER) { st.even--; st.over++; }
 }
 
 function paint(x, z, t){
@@ -324,25 +359,41 @@ function paint(x, z, t){
     const dx = g.minX + (c + .5) * CELL - x, dz = g.minZ + (r + .5) * CELL - z;
     if (dx*dx + dz*dz > brushR*brushR) continue;
     const fresh = t - g.seen[i] > PASS_GAP; g.seen[i] = t;
-    if (!fresh || g.passes[i] >= 2) continue;
-    g.passes[i]++;
-    if (g.passes[i] === 1) { g.painted[i] = 1; g.done++; } else g.thor++;
-    setPixel(i); changed = true;
+    if (!fresh || g.passes[i] >= PASS_MAX) continue;
+    const n = ++g.passes[i];
+    if (n === 1) g.painted[i] = 1;
+    countPass(g, n);
+    if (n <= 2 || n === OVER) { setPixel(i); changed = true; }
   }
   if (changed) { const c0 = Math.max(0, cc - rc), r0 = Math.max(0, cr - rc);   // nur den veränderten Ausschnitt neu zeichnen
     g.ctx.putImageData(g.img, 0, 0, c0, r0, Math.min(g.cols, cc + rc + 1) - c0, Math.min(g.rows, cr + rc + 1) - r0); g.tex.needsUpdate = true; updatePct(); updateLevel(); }
 }
 
+// Gleichmäßigkeit (Training): Anteil der Fläche, die zwei- bis dreimal gesaugt ist.
+// Mit Raum: bezogen auf den ganzen Raum (Ungesaugtes zieht runter). Ohne Raum: bezogen auf die gesaugte Fläche.
+function stats(){
+  const st = free || grid; if (!st) return null;
+  const base = free ? Math.max(1, free.done) : grid.total;
+  return {done: st.done, thor: st.thor, even: st.even / base * 100, over: st.over / base * 100,
+          cover: free ? null : grid.done / grid.total * 100, m2: st.done * CELL * CELL, total: free ? null : grid.total * CELL * CELL};
+}
 function updatePct(){
+  const S = stats();
+  $('bar').classList.toggle('hide', FREE);
   if (FREE) {
     $('pct').textContent = free ? m2(free.done * CELL * CELL) + ' m²' : '–';
     $('area').textContent = free ? 'gesaugt · gründlich ' + m2(free.thor * CELL * CELL) + ' m²' : '';
-    $('bar').classList.add('hide'); return;
+  } else {
+    const p = grid ? grid.done / grid.total * 100 : 0;
+    $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
+    $('barfill').style.width = p + '%';
+    $('area').textContent = !grid ? '' : (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² · gründlich ' + Math.floor(grid.thor / grid.total * 100) + ' %';
   }
-  const p = grid ? grid.done / grid.total * 100 : 0;
-  $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
-  $('barfill').style.width = p + '%';
-  $('area').textContent = !grid ? '' : (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² · gründlich ' + Math.floor(grid.thor / grid.total * 100) + ' %';
+  if (TRAIN && S) {
+    $('evenTxt').textContent = 'Gleichmäßig ' + Math.floor(S.even) + ' %';
+    $('overTxt').textContent = S.over >= 0.5 ? 'zu oft ' + Math.round(S.over) + ' %' : '';
+    $('evenfill').style.width = S.even + '%';
+  }
 }
 
 $('mode').onclick = () => {
@@ -356,32 +407,44 @@ $('brush').onclick = () => {
   nozzle.scale.setScalar(brushR / 0.15);
 };
 $('clear').onclick = () => {
+  hideResult(); cleanStartT = now;
   if (free) { freeClear(); spawnMonsters(); updatePct(); updateLevel(); return; }
   if (!grid) return;
-  grid.painted.fill(0); grid.passes.fill(0); grid.seen.fill(-1e9); grid.done = 0; grid.thor = 0;
+  grid.painted.fill(0); grid.passes.fill(0); grid.seen.fill(-1e9); grid.done = 0; grid.thor = 0; grid.even = 0; grid.over = 0;
   for (let i = 0; i < grid.inside.length; i++) setPixel(i);
   grid.ctx.putImageData(grid.img, 0, 0); grid.tex.needsUpdate = true; updatePct(); spawnMonsters();
+  if (!TRAIN) floatText('Neuer Dungeon!', 'up');
 };
-$('reset').onclick = () => {
+function resetRoom(){
+  hideResult();
   if (grid) { scene.remove(grid.mesh); grid.mesh.geometry.dispose(); grid.tex.dispose(); grid = null; }
+  if (free) { freeClear(); free = null; }
   removeMonsters(); corners = []; cornerGroup.clear(); floorY = testMode ? 0 : null; drawOutline(); walkHide();
-  phase = 'search'; nozzle.visible = false; updateUI(); updatePct();
-};
+  phase = 'search'; nozzle.visible = false; FREE = false; updateUI(); updatePct();
+}
+$('reset').onclick = () => { resetRoom(); startWalk(); };
 $('exit').onclick = () => testMode ? location.reload() : session && session.end();
 
 function updateUI(){
   const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
   const walking = phase === 'walk', preview = phase === 'walkPreview';
   for (const id of ['undo','done','walk']) $(id).classList.toggle('hide', !setup || FREE);
-  for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean || (FREE && (id === 'reset' || id === 'saveRoom')));
+  for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean || (FREE && id === 'saveRoom'));
+  $('clear').textContent = TRAIN ? 'Neu saugen' : 'Neuer Dungeon';
+  $('reset').textContent = FREE ? 'Raum festlegen' : 'Raum neu';
   $('mode').classList.toggle('hide', !clean && !walking);
   $('walkEnd').classList.toggle('hide', !walking);
   for (const id of ['walkOk','walkTol','walkAgain']) $(id).classList.toggle('hide', !preview);
   $('walkCancel').classList.toggle('hide', !walking && !preview);
-  $('loadRoom').classList.toggle('hide', marker || walking || preview || FREE);
+  $('walkCancel').textContent = walking ? 'Ecken antippen' : 'Abbrechen';
+  $('noRoom').classList.toggle('hide', !TRAIN || !(walking || setup) || FREE);
+  $('showRes').classList.toggle('hide', !TRAIN || !clean);
+  $('loadRoom').classList.toggle('hide', marker || preview || FREE);
   $('saveRoom').disabled = corners.length < 3;
   for (const id of ['markerCancel','markerDone']) $(id).classList.toggle('hide', !marker);
-  $('lvlrow').classList.toggle('hide', !clean);
+  $('lvlrow').classList.toggle('hide', !clean || TRAIN);
+  $('evenrow').classList.toggle('hide', !clean || !TRAIN);
+  $('cleanbox').classList.toggle('hide', !clean);
   $('done').disabled = corners.length < 3;
   if (marker) markerStatus();
   else if (walking) walkStatus();
@@ -389,7 +452,8 @@ function updateUI(){
   else if (phase === 'search' && FREE) statusEl.textContent = 'Handy schwenken, bis der Ring auf dem Boden liegt, dann tippen und lossaugen.';
   else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und tippen, oder „Wände ablaufen“.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
-  else if (FREE) statusEl.textContent = 'Saug einfach los. Jeder Quadratmeter bringt Level, gleich erscheint das erste Monster vor dir.';
+  else if (TRAIN && FREE) statusEl.textContent = 'Training ohne Raum: einfach lossaugen. Jede Stelle zwei- bis dreimal, dann wird sie dunkelgrün.';
+  else if (TRAIN) statusEl.textContent = 'Training: jede Stelle zwei- bis dreimal saugen (dunkelgrün). Gelb heißt zu oft. „Auswertung“ zeigt dein Ergebnis.';
   else statusEl.textContent = 'Saugen bringt Level. Fahr mit dem Ring über ein Monster mit grünem Schild, um es zu besiegen.';
 }
 
@@ -404,12 +468,12 @@ function score(){
   return grid.done / grid.total * CFG.xpFirst + grid.thor / grid.total * (100 - CFG.xpFirst);
 }
 function updateLevel(){
-  const s = score(), per = free ? CFG.freeM2 : PTS_PER_LEVEL;   // freies Spiel: ein Level je CFG.freeM2 gewichtete m²
+  const s = score(), per = free ? 1 : PTS_PER_LEVEL;   // ohne Raum: ein Level je gewichtetem m² (nur intern, Training zeigt kein Level)
   const newLevel = 1 + Math.floor(s / per + 1e-9) + kills * CFG.killBonus;
   $('lvl').textContent = 'Level ' + newLevel;
   $('lvlfill').style.width = (s % per) / per * 100 + '%';
   if (newLevel !== level) {
-    if (newLevel > level && level > 0 && phase === 'clean') { floatText('Level ' + newLevel + '!', 'up'); const h = $('heroImg'); h.classList.remove('lvlpop'); void h.offsetWidth; h.classList.add('lvlpop'); }
+    if (newLevel > level && level > 0 && phase === 'clean' && !TRAIN) { floatText('Level ' + newLevel + '!', 'up'); const h = $('heroImg'); h.classList.remove('lvlpop'); void h.offsetWidth; h.classList.add('lvlpop'); }
     level = newLevel; monsters.forEach(drawLabel);
   }
 }
@@ -489,10 +553,9 @@ function randomSpot(avoid, minD){
 // zuletzt der Boss, danach die Truhe. Neuer Platz zufällig, möglichst weit weg von Düse und letzten Monstern.
 let nextIdx = 0, nextAt = 0;               // nextAt: Zeitpunkt fürs nächste Erscheinen (0 = keins geplant)
 function spawnMonsters(){
-  removeMonsters(); kills = 0; nextIdx = 0; nextAt = 0;
+  removeMonsters(); kills = 0; nextIdx = 0; nextAt = 0; dungeonDone = false;
   level = 0; updateLevel();
-  if (free) freeWaitFirst = true;          // freies Spiel: erstes Monster, sobald ein Stück gesaugt ist
-  else spawnNext(true);
+  if (!TRAIN) nextAt = now + 2500;         // Dungeon: kurz nach dem Betreten erscheint das erste Monster (Training: keine)
 }
 function avoidSpots(){
   const a = monsters.filter(m => !m.gone).map(m => ({x:m.base.x, z:m.base.z}));
@@ -501,9 +564,10 @@ function avoidSpots(){
 }
 function spawnNext(first){
   nextAt = 0;
+  if (TRAIN || !grid) return;
   if (nextIdx >= MON_LEVELS.length) { spawnChest(); return; }
   const k = nextIdx++, boss = k === MON_LEVELS.length - 1;
-  const p = free ? freeSpot() : randomSpot(avoidSpots(), 1.0);
+  const p = randomSpot(avoidSpots(), 1.0);
   const m = makeMonster(MON_LEVELS[k], MON_HEIGHTS[k], boss);
   m.base.set(p.x, floorY, p.z); m.sockel.position.copy(m.base); m.g.position.copy(m.base); m.spawnT = now;
   monsters.push(m);
@@ -514,20 +578,15 @@ function spawnNext(first){
 }
 function checkSpawn(){
   if (phase !== 'clean') return;
-  if (free) {                                // freies Spiel: nur erscheinen lassen, wenn die Düse gerade sichtbar ist
-    if (!nozzle.visible) return;
-    if (freeWaitFirst && free.done * CELL * CELL >= FREE_FIRST_M2) { freeWaitFirst = false; spawnNext(false); return; }
-  }
   if (nextAt && now >= nextAt) spawnNext(false);
 }
 function spawnChest(){
-  const p = free ? freeSpot() : randomSpot(avoidSpots(), 1.0);
+  const p = randomSpot(avoidSpots(), 1.0);
   const g = new THREE.Group(); const fig = standee('chest', 0.07); fig.position.y = BASE_H; g.add(fig);
   g.position.set(p.x, floorY, p.z); scene.add(g);
   const sockel = makeBase(0.07 * ASPECT.chest * 0.6, 0xffc04a); sockel.position.copy(g.position); scene.add(sockel);
   chest = {g, sockel, base:new THREE.Vector3(p.x, floorY, p.z), w:0.07 * ASPECT.chest, open:false, openT:-1e9};
-  floatText('Eine Schatztruhe ist erschienen!', 'up');
-  statusEl.textContent = 'Alle Monster besiegt! Folge dem Pfeil zur Schatztruhe.';
+  statusEl.textContent = 'Dungeon abgeschlossen! Als Belohnung wartet eine Schatztruhe, folge dem Pfeil.';
 }
 
 // Düsenring trifft Monster oder Truhe?
@@ -543,6 +602,7 @@ function touchMonsters(x, z){
       const left = MON_LEVELS.length - nextIdx;
       if (!monsters.some(n => n.alive) && !nextAt) nextAt = now + (left ? CFG.nextS * 1000 : 900);
       statusEl.textContent = left ? 'Stark! Noch ' + left + ' Monster, das nächste kommt gleich.' : 'Der Boss ist besiegt!';
+      if (m.boss && !dungeonDone) { dungeonDone = true; const t = now; setTimeout(() => { if (dungeonDone && phase === 'clean') showResult(t); }, 1300); }
     } else if (now - lastBlock > 1500) {
       lastBlock = now; m.lungeT = now;
       floatText('Zu stark! Level ' + m.lv + ' nötig', 'hero');
@@ -554,7 +614,7 @@ function touchMonsters(x, z){
   if (chest && !chest.open && Math.hypot(chest.base.x - x, chest.base.z - z) < chest.w / 2 + brushR) {
     chest.open = true; chest.openT = now; buzz([60, 60, 120]);
     floatText('Schatz gefunden!', 'up');
-    statusEl.textContent = free ? 'Schatz gefunden! Saug ruhig weiter, jeder m² zählt.' : 'Schatz gefunden! Der Raum ist geschafft.';
+    statusEl.textContent = 'Schatz gefunden! Saug ruhig weiter, oder „Neuer Dungeon“.';
   }
 }
 function buzz(ms){ /* ms: Zahl oder Muster */ if (navigator.vibrate) navigator.vibrate(ms); }
@@ -672,19 +732,22 @@ function walkAdd(x, z){
   if (i === 0) { walkStart.position.set(x, floorY + 0.003, z); walkStart.visible = true; }
   const s = walkPts[0], ds = Math.hypot(x - s.x, z - s.z);
   if (ds > WALK_CLOSE * 2.4) walkAway = true;
-  if (walkAway && walkLen > 1.5 && ds < WALK_CLOSE) { buzz([60, 40, 60]); finishWalk(); return; }
+  if (walkAway && walkLen > 1.5 && ds < WALK_CLOSE) { buzz([60, 40, 60]); finishWalk(true); return; }
   walkStatus(ds);
 }
 function walkStatus(ds){
   $('walkEnd').disabled = walkPts.length < 10;
   if (floorY === null) { statusEl.textContent = 'Erst Boden suchen: Handy langsam schwenken.'; return; }
-  statusEl.textContent = !walkPts.length ? 'Düsenring an eine Wand setzen und langsam an allen Wänden entlangfahren. Der Ring ist die Düse.'
-    : 'Aufgenommen: ' + m2(walkLen) + ' m. Weiter an der Wand entlang. Zurück im gelben Kreis schließt den Raum' + (walkAway && ds !== undefined ? ' (noch ' + m2(ds) + ' m).' : '.');
+  const goal = TRAIN ? 'startet das Training' : 'betrittst du den Dungeon';
+  statusEl.textContent = !walkPts.length ? 'Ränder abfahren: Düsenring an eine Wand setzen und langsam an allen Wänden entlangfahren. Zurück am Start ' + goal + '.'
+    : 'Aufgenommen: ' + m2(walkLen) + ' m. Weiter an der Wand entlang. Zurück im gelben Kreis ' + goal + (walkAway && ds !== undefined ? ' (noch ' + m2(ds) + ' m).' : '.');
 }
-function finishWalk(){
+// auto = zurück im Startkreis: Ecken gleich übernehmen (wenn sie passen), sonst Vorschau
+function finishWalk(auto){
   if (walkPts.length < 10 || walkLen < 1) { floatText('Spur zu kurz', 'hero'); return; }
   phase = 'walkPreview'; walkStart.visible = false; nozzle.visible = false; walkLine.material.opacity = 0.45;
   updateUI(); computeWalkPoly();
+  if (auto === true && walkPoly.length >= 3 && polyArea(walkPoly) >= 0.3) $('walkOk').onclick();
 }
 function computeWalkPoly(){
   walkPoly = simplifyClosed(walkPts, walkTol);
@@ -748,7 +811,7 @@ function simplifyClosed(pts, eps){
   return out.length >= 3 ? out.map(p => ({x: p.x, z: p.z})) : [];
 }
 $('walk').onclick = startWalk;
-$('walkEnd').onclick = finishWalk;
+$('walkEnd').onclick = () => finishWalk(false);
 $('walkAgain').onclick = startWalk;
 $('walkTol').onclick = () => { walkTol = WALK_TOLS.find(v => v > walkTol + 1e-6) ?? WALK_TOLS[0]; computeWalkPoly(); };
 $('walkCancel').onclick = () => { walkHide(); phase = 'search'; updateUI(); };
@@ -760,7 +823,12 @@ $('walkOk').onclick = () => {
     dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
   }
   drawOutline(); $('done').onclick();
-  floatText('Raum aufgenommen', 'up');
+  if (TRAIN) floatText('Raum aufgenommen', 'up');
+};
+// Training ohne Raum: Fläche entsteht beim Saugen (früher „Freies Spiel“)
+$('noRoom').onclick = () => {
+  walkHide(); corners = []; cornerGroup.clear(); drawOutline(); FREE = true;
+  if (floorY !== null) startFree(); else { phase = 'search'; updateUI(); }
 };
 
 // ---------- Bedienung automatisch ausblenden ----------
@@ -810,7 +878,7 @@ function startMarker(mode){
 }
 $('saveRoom').onclick = () => startMarker('save');
 $('loadRoom').onclick = () => startMarker('load');
-$('markerCancel').onclick = () => { markerMode = null; phase = grid ? 'clean' : (corners.length ? 'corners' : 'search'); if (testMode) testMarkerView(false); updateUI(); };
+$('markerCancel').onclick = () => { markerMode = null; if (testMode) testMarkerView(false); if (grid || free) { phase = 'clean'; updateUI(); } else if (corners.length) { phase = 'corners'; updateUI(); } else startWalk(); };
 $('markerDone').onclick = () => finishMarkers();
 
 function found(){ return Object.keys(seen).filter(id => seen[id].n >= HITS_NEEDED).map(Number); }
@@ -879,7 +947,7 @@ function finishMarkers(){
     tx = sx / pairs.length; tz = sz / pairs.length; }
   const err = pairs.reduce((s, {p, q}) => { const [x, z] = rot(th, p.u, p.v); return s + Math.hypot(tx + x - q.cx, tz + z - q.cz); }, 0) / pairs.length;
   const fy = floorY;
-  if (grid || corners.length) $('reset').onclick();
+  resetRoom();
   floorY = fy;
   corners = room.corners.map(c => { const [x, z] = rot(th, c.u, c.v); return {x: tx + x, z: tz + z}; });
   for (const c of corners) {
@@ -1019,11 +1087,7 @@ $('test').onclick = () => {
   $('intro').classList.add('hide'); hud.classList.add('on');
   readMode();
   camera.position.set(0, 3.2, 1.2); camera.lookAt(0, 0, -1.2);
-  if (FREE) { $('cleanbox').classList.add('hide'); startFree(); }
-  else {
-    corners = [{x:-1.5, z:-2.7}, {x:1.5, z:-2.7}, {x:1.5, z:0.2}, {x:-1.5, z:0.2}];
-    $('done').onclick();
-  }
+  startWalk();                               // wie in AR: erst Ränder abfahren (Maus), oder „Ecken antippen“ / „Ohne Raum saugen“
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v = new THREE.Vector2(), hit = new THREE.Vector3();
   addEventListener('pointermove', e => {
     v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -1034,26 +1098,23 @@ $('test').onclick = () => {
     else if (phase === 'walk') walkAdd(hit.x, hit.z);
     else if (phase === 'search' || phase === 'corners') { hitPos.set(hit.x, 0, hit.z); hitOk = true; reticle.visible = true; reticle.position.copy(hitPos); }
   });
-  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') onSelect(); });
+  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') { if (FREE) startFree(); else onSelect(); } });
 };
 function nozzleAt(x, z, t){ paint(x, z, t); touchMonsters(x, z); }
 
-// ---------- Freies Spiel: die Fläche entsteht beim Saugen ----------
+// ---------- Training ohne Raum: die Fläche entsteht beim Saugen ----------
 // Kein Raum, kein Gesamt-Nenner. Der Boden ist in Kacheln zu 1 m × 1 m aufgeteilt, die erst beim
-// ersten Saugen darin angelegt werden (je eigenes Raster-Bild). Fortschritt in m², Level je CFG.freeM2.
-// Monster erscheinen vor dem Spieler, 0,6–1,3 m von der Düse und möglichst nah an schon gesaugter Fläche,
-// damit sie nicht hinter einer Wand landen.
+// ersten Saugen darin angelegt werden (je eigenes Raster-Bild). Fortschritt in m², keine Monster.
 const CH = Math.max(10, Math.round(1 / CELL));   // Zellen je Kachelkante
-const FREE_FIRST_M2 = 0.15;                       // so viel saugen, bis das erste Monster kommt
-let free = null, freeWaitFirst = false;
+let free = null;
 function startFree(){
-  free = {chunks: new Map(), done: 0, thor: 0};
-  phase = 'clean'; reticle.visible = false; $('cleanbox').classList.remove('hide');
+  free = {chunks: new Map(), done: 0, thor: 0, even: 0, over: 0};
+  phase = 'clean'; reticle.visible = false; cleanStartT = now;
   updateUI(); spawnMonsters(); updatePct();
 }
 function freeClear(){
   for (const ch of free.chunks.values()) { scene.remove(ch.mesh); ch.mesh.geometry.dispose(); ch.tex.dispose(); ch.mesh.material.dispose(); }
-  free.chunks.clear(); free.done = 0; free.thor = 0;
+  free.chunks.clear(); free.done = 0; free.thor = 0; free.even = 0; free.over = 0;
 }
 function freeChunk(kx, kz, make){
   const key = kx + ',' + kz;
@@ -1077,43 +1138,16 @@ function freePaint(x, z, t){
     const kx = Math.floor(c / CH), kz = Math.floor(r / CH), ch = freeChunk(kx, kz, true);
     const i = (r - kz * CH) * CH + (c - kx * CH);
     const fresh = t - ch.seen[i] > PASS_GAP; ch.seen[i] = t;
-    if (!fresh || ch.passes[i] >= 2) continue;
-    ch.passes[i]++;
-    if (ch.passes[i] === 1) free.done++; else free.thor++;
-    const p = i * 4, d = ch.img.data;           // Bildzeile 0 = kleinste z, wie beim Raum-Raster
-    if (ch.passes[i] >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
-    else { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
+    if (!fresh || ch.passes[i] >= PASS_MAX) continue;
+    const n = ++ch.passes[i];
+    countPass(free, n);
+    if (n > 2 && n !== OVER) continue;
+    passColor(ch.img.data, i * 4, n);           // Bildzeile 0 = kleinste z, wie beim Raum-Raster
     touched.add(ch); changed = true;
   }
   for (const ch of touched) { ch.ctx.putImageData(ch.img, 0, 0); ch.tex.needsUpdate = true; }
   if (changed) { updatePct(); updateLevel(); }
 }
-function paintedAt(x, z){
-  const c = Math.floor(x / CELL), r = Math.floor(z / CELL), kx = Math.floor(c / CH), kz = Math.floor(r / CH);
-  const ch = free && freeChunk(kx, kz, false);
-  return !!ch && ch.passes[(r - kz * CH) * CH + (c - kx * CH)] > 0;
-}
-function nearPainted(x, z, R){                // gibt es gesaugte Fläche im Umkreis R?
-  for (let dz = -R; dz <= R + 1e-9; dz += 0.05) for (let dx = -R; dx <= R + 1e-9; dx += 0.05)
-    if (dx*dx + dz*dz <= R*R && paintedAt(x + dx, z + dz)) return true;
-  return false;
-}
-function freeSpot(){
-  const n = {x: nozzle.position.x, z: nozzle.position.z};
-  const f = floorFwd() ? {x: fwd.x, z: fwd.z} : {x: 0, z: -1};
-  const avoid = monsters.filter(m => !m.gone).map(m => ({x: m.base.x, z: m.base.z}));
-  let best = null, bestS = -1e9;
-  for (let k = 0; k < 40; k++) {
-    const a = (Math.random() - .5) * 1.6, d = 0.6 + Math.random() * 0.7;   // ±46°, 0,6–1,3 m
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const x = n.x + (f.x * ca - f.z * sa) * d, z = n.z + (f.x * sa + f.z * ca) * d;
-    let md = 1; for (const p of avoid) md = Math.min(md, Math.hypot(p.x - x, p.z - z));
-    const s = (nearPainted(x, z, 0.5) ? 10 : 0) + md - d * 0.5;   // nah an Gesaugtem, weg von Resten, eher nah
-    if (s > bestS) { bestS = s; best = {x, z}; }
-  }
-  return best;
-}
-
 // Held-Figur steht auf Sockel in der Mitte des Düsenrings und schaut zur Kamera
 const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
 { const fig = standee('hero', 0.11 * CFG.heroScale / 100); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035 * CFG.heroScale / 100, 0xffc04a)); }
@@ -1126,6 +1160,31 @@ function updateHero(){
   viewCam().getWorldPosition(camPos);
   hero.lookAt(camPos.x, hero.position.y, camPos.z);
 }
+
+// ---------- Abschluss: Dungeon geschafft / Training-Auswertung ----------
+let cleanStartT = 0, dungeonDone = false;
+function mmss(ms){ const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min'; }
+function showResult(t = now){
+  const S = stats(); if (!S) return;
+  const rows = [['Zeit', mmss(t - cleanStartT)]];
+  if (S.cover !== null) rows.push(['Fläche gesaugt', Math.floor(S.cover) + ' % (' + m2(S.m2) + ' von ' + m2(S.total) + ' m²)']);
+  else rows.push(['Fläche gesaugt', m2(S.m2) + ' m²']);
+  if (TRAIN) {
+    rows.push(['Gleichmäßig (2–3×)', Math.floor(S.even) + ' %'], ['Zu oft (' + OVER + '× und mehr)', Math.round(S.over) + ' %']);
+    if (S.cover !== null) rows.push(['Noch offen', Math.ceil(100 - S.cover) + ' %']);
+  } else rows.push(['Level', String(level)], ['Monster besiegt', kills + ' von ' + MON_LEVELS.length]);
+  const grade = S.even >= 85 ? 'Spitze!' : S.even >= 65 ? 'Gut gemacht!' : S.even >= 40 ? 'Ordentlich, da geht noch mehr.' : 'Weiter üben: jede Stelle zweimal.';
+  $('resTitle').textContent = TRAIN ? 'Auswertung' : 'Dungeon abgeschlossen!';
+  $('resSub').textContent = TRAIN ? grade : 'Der Boss ist besiegt.';
+  $('resTable').innerHTML = rows.map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('');
+  $('resAgain').textContent = TRAIN ? 'Neu saugen' : 'Neuer Dungeon';
+  $('result').classList.remove('hide'); uiWake();
+  if (!TRAIN) buzz([100, 60, 100, 60, 200]);
+}
+function hideResult(){ $('result').classList.add('hide'); }
+$('showRes').onclick = () => showResult();
+$('resGo').onclick = hideResult;
+$('resAgain').onclick = () => { hideResult(); $('clear').onclick(); };
 
 // ---------- Schleife ----------
 let now = 0;

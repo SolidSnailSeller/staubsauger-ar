@@ -15,13 +15,12 @@ export const DEFAULTS = {
   walkTol: 5,         // cm: so stark wird die Spur beim Wände-Ablaufen zu geraden Wänden vereinfacht
   sinkS: 5,           // s: so lange liegt ein besiegtes Monster, dann versinkt es im Boden
   nextS: 3,           // s: Wartezeit nach einem Sieg, bis das nächste Monster erscheint
-  freeM2: 1,          // Freies Spiel: so viele m² (gewichtet nach xpFirst) bringen ein Level
 };
 // Erlaubte Bereiche (auch für die Regler auf der Einstellungsseite)
 export const RANGES = {
   monScale: [30, 300], heroScale: [30, 300], labelScale: [50, 300], xpFirst: [0, 100], levelsPerRoom: [3, 40],
   monCount: [1, 10], bossLevel: [2, 40], killBonus: [0, 5], passGap: [300, 3000], cellCm: [1, 5],
-  uiHide: [0, 30], walkTol: [2, 15], sinkS: [1, 60], nextS: [1, 30], freeM2: [0.2, 5],
+  uiHide: [0, 30], walkTol: [2, 15], sinkS: [1, 60], nextS: [1, 30],
 };
 export function loadSettings(){
   let s = {};
