@@ -36,7 +36,7 @@ button:disabled{opacity:.4}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 #bottom{transition:transform .4s,opacity .5s}#bottom.lift{transform:translateY(-140px)}
 #top,#status{transition:opacity .5s}
-#hud.idle #bottom,#hud.idle.idleAll #top{opacity:0;pointer-events:none}
+#hud.idle #bottom{opacity:0;pointer-events:none}
 #hud.idle #status{display:none}
 #tapHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);border-radius:12px;padding:4px 12px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
 #hud.idle #tapHint{animation:hint 4s forwards}@keyframes hint{0%{opacity:0}15%,75%{opacity:.85}100%{opacity:0}}
@@ -61,6 +61,12 @@ button:disabled{opacity:.4}
 #spielart input{position:absolute;opacity:0;pointer-events:none}
 #spielart:has(input:focus-visible){outline:2px solid var(--mint);outline-offset:3px}
 #modeInfo{font-size:14px;min-height:42px}
+#modeSw{position:absolute;top:10px;right:10px;display:flex;min-height:0;padding:3px;border-radius:999px;background:#1b2a42;border:2px solid #26364f;font-size:13px;font-weight:800;gap:0;z-index:2}
+#modeSw span{padding:5px 10px;border-radius:999px;color:#c7d3e6;transition:background .2s,color .2s}
+#modeSw span.on{background:var(--mint);color:#06281a}
+#pctrow{padding-right:160px}#cleanbox.hide~#status{padding-right:160px}
+#hud.idle.idleAll #top{opacity:1;pointer-events:auto;background:transparent}
+#hud.idle.idleAll #top>:not(#modeSw){opacity:0}
 #result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,380px);background:rgba(15,26,43,.95);border:2px solid var(--mint);border-radius:20px;padding:18px 18px 14px;text-align:center;pointer-events:auto}
 #result h2{margin:0 0 4px;font-size:28px;line-height:1.1;color:var(--mint)}
 #result img{width:84px}
@@ -101,6 +107,7 @@ button:disabled{opacity:.4}
 
 <div id="hud">
   <div id="top">
+    <button id="modeSw" aria-label="Spielart umschalten"><span id="swD">Dungeon</span><span id="swT">Training</span></button>
     <div id="cleanbox">
       <div id="pctrow"><span id="pct">–</span><span id="area"></span></div>
       <div id="bar"><i id="barfill"></i></div>
@@ -160,6 +167,7 @@ const MODE_INFO = {
   document.getElementById(m === 'training' ? 'modeTrain' : 'modeDungeon').checked = true; }
 function readMode(){
   TRAIN = document.getElementById('modeTrain').checked;
+  document.getElementById('swD').classList.toggle('on', !TRAIN); document.getElementById('swT').classList.toggle('on', TRAIN);
   document.getElementById('modeInfo').textContent = MODE_INFO[TRAIN ? 'training' : 'dungeon'];
   try { localStorage.setItem(MODE_KEY, TRAIN ? 'training' : 'dungeon'); } catch(e) {}
 }
@@ -453,6 +461,7 @@ function updateUI(){
   else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und tippen, oder „Wände ablaufen“.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
   else if (TRAIN && FREE) statusEl.textContent = 'Training ohne Raum: einfach lossaugen. Jede Stelle zwei- bis dreimal, dann wird sie dunkelgrün.';
+  else if (FREE) statusEl.textContent = 'Der Dungeon braucht einen Raum: „Raum festlegen“ tippen und die Ränder abfahren.';
   else if (TRAIN) statusEl.textContent = 'Training: jede Stelle zwei- bis dreimal saugen (dunkelgrün). Gelb heißt zu oft. „Auswertung“ zeigt dein Ergebnis.';
   else statusEl.textContent = 'Saugen bringt Level. Fahr mit dem Ring über ein Monster mit grünem Schild, um es zu besiegen.';
 }
@@ -467,8 +476,9 @@ function score(){
   if (!grid) return 0;
   return grid.done / grid.total * CFG.xpFirst + grid.thor / grid.total * (100 - CFG.xpFirst);
 }
+let xpPaused = 0, trainS0 = null;         // Erfahrung aus dem Training zählt nicht fürs Dungeon-Level
 function updateLevel(){
-  const s = score(), per = free ? 1 : PTS_PER_LEVEL;   // ohne Raum: ein Level je gewichtetem m² (nur intern, Training zeigt kein Level)
+  const s = Math.max(0, (TRAIN && trainS0 !== null ? trainS0 : score()) - xpPaused), per = free ? 1 : PTS_PER_LEVEL;   // ohne Raum: ein Level je gewichtetem m² (nur intern, Training zeigt kein Level)
   const newLevel = 1 + Math.floor(s / per + 1e-9) + kills * CFG.killBonus;
   $('lvl').textContent = 'Level ' + newLevel;
   $('lvlfill').style.width = (s % per) / per * 100 + '%';
@@ -483,6 +493,7 @@ const MON_LEVELS = monsterLevels(CFG);     // das letzte ist der große Boss
 const MON_HEIGHTS = monsterHeights(CFG);   // Höhe in Metern
 const BASE_H = 0.01;                       // Sockelhöhe
 let monsters = [], chest = null;
+const dungeon = new THREE.Group(); scene.add(dungeon);   // alle Monster, Leichen und die Truhe; im Training unsichtbar
 let lastBlock = -1e9;
 const texLoader = new THREE.TextureLoader();
 function loadTex(name){ const t = texLoader.load('assets/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -510,13 +521,13 @@ function makeBase(r, rimColor){
 function makeMonster(lv, h, boss){
   const g = new THREE.Group();
   const body = standee('skel', h, boss ? 0xffb4a8 : 0xffffff); body.position.y = BASE_H; g.add(body);
-  const base = makeBase(body.userData.w * 0.5, 0xff6b5a); scene.add(base);
+  const base = makeBase(body.userData.w * 0.5, 0xff6b5a); dungeon.add(base);
   // Level-Schild über dem Monster
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const tex = new THREE.CanvasTexture(cv);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true}));
-  label.renderOrder = 20; label.scale.set(0.12 * CFG.labelScale / 100, 0.06 * CFG.labelScale / 100, 1); scene.add(label);
-  scene.add(g);
+  label.renderOrder = 20; label.scale.set(0.12 * CFG.labelScale / 100, 0.06 * CFG.labelScale / 100, 1); dungeon.add(label);
+  dungeon.add(g);
   const m = {g, body, sockel: base, label, cv, tex, lv, h, w: body.userData.w, boss, base:new THREE.Vector3(), alive:true, lungeT:-1e9, dieT:-1e9, corpse:null};
   drawLabel(m); return m;
 }
@@ -532,9 +543,9 @@ function drawLabel(m){
   if (m.sockel) m.sockel.userData.rim.material.color.set(m.alive === false ? 0x555a66 : ok ? 0x3ee6a0 : 0xff6b5a);
 }
 function removeMonsters(){
-  for (const m of monsters) { scene.remove(m.g); scene.remove(m.sockel); scene.remove(m.label); if (m.corpse) scene.remove(m.corpse); m.tex.dispose(); }
+  for (const m of monsters) { dungeon.remove(m.g); dungeon.remove(m.sockel); dungeon.remove(m.label); if (m.corpse) dungeon.remove(m.corpse); m.tex.dispose(); }
   monsters = [];
-  if (chest) { scene.remove(chest.g); scene.remove(chest.sockel); chest = null; }
+  if (chest) { dungeon.remove(chest.g); dungeon.remove(chest.sockel); chest = null; }
 }
 function randomSpot(avoid, minD){
   const cells = [];
@@ -553,7 +564,8 @@ function randomSpot(avoid, minD){
 // zuletzt der Boss, danach die Truhe. Neuer Platz zufällig, möglichst weit weg von Düse und letzten Monstern.
 let nextIdx = 0, nextAt = 0;               // nextAt: Zeitpunkt fürs nächste Erscheinen (0 = keins geplant)
 function spawnMonsters(){
-  removeMonsters(); kills = 0; nextIdx = 0; nextAt = 0; dungeonDone = false;
+  removeMonsters(); kills = 0; nextIdx = 0; nextAt = 0; dungeonDone = false; dungeonStarted = !TRAIN;
+  xpPaused = 0; trainS0 = TRAIN ? score() : null; resultPending = null; dungeon.visible = !TRAIN;
   level = 0; updateLevel();
   if (!TRAIN) nextAt = now + 2500;         // Dungeon: kurz nach dem Betreten erscheint das erste Monster (Training: keine)
 }
@@ -577,32 +589,33 @@ function spawnNext(first){
   }
 }
 function checkSpawn(){
-  if (phase !== 'clean') return;
+  if (phase !== 'clean' || TRAIN) return;
   if (nextAt && now >= nextAt) spawnNext(false);
 }
 function spawnChest(){
   const p = randomSpot(avoidSpots(), 1.0);
   const g = new THREE.Group(); const fig = standee('chest', 0.07); fig.position.y = BASE_H; g.add(fig);
-  g.position.set(p.x, floorY, p.z); scene.add(g);
-  const sockel = makeBase(0.07 * ASPECT.chest * 0.6, 0xffc04a); sockel.position.copy(g.position); scene.add(sockel);
+  g.position.set(p.x, floorY, p.z); dungeon.add(g);
+  const sockel = makeBase(0.07 * ASPECT.chest * 0.6, 0xffc04a); sockel.position.copy(g.position); dungeon.add(sockel);
   chest = {g, sockel, base:new THREE.Vector3(p.x, floorY, p.z), w:0.07 * ASPECT.chest, open:false, openT:-1e9};
   statusEl.textContent = 'Dungeon abgeschlossen! Als Belohnung wartet eine Schatztruhe, folge dem Pfeil.';
 }
 
 // Düsenring trifft Monster oder Truhe?
 function touchMonsters(x, z){
+  if (TRAIN) return;
   for (const m of monsters) {
     if (!m.alive) continue;
     if (Math.hypot(m.base.x - x, m.base.z - z) > m.w / 2 + brushR) continue;
     if (level >= m.lv) {
       m.alive = false; m.dieT = now; kills++; heroHopT = now;
-      m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; scene.add(m.corpse); drawLabel(m);
+      m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; dungeon.add(m.corpse); drawLabel(m);
       floatText('Besiegt! +' + CFG.killBonus + ' Level', 'up'); buzz(60);
       updateLevel();
       const left = MON_LEVELS.length - nextIdx;
       if (!monsters.some(n => n.alive) && !nextAt) nextAt = now + (left ? CFG.nextS * 1000 : 900);
       statusEl.textContent = left ? 'Stark! Noch ' + left + ' Monster, das nächste kommt gleich.' : 'Der Boss ist besiegt!';
-      if (m.boss && !dungeonDone) { dungeonDone = true; const t = now; setTimeout(() => { if (dungeonDone && phase === 'clean') showResult(t); }, 1300); }
+      if (m.boss && !dungeonDone) { dungeonDone = true; const t = now; setTimeout(() => { if (!dungeonDone || phase !== 'clean') return; if (TRAIN) resultPending = t; else showResult(t); }, 1300); }
     } else if (now - lastBlock > 1500) {
       lastBlock = now; m.lungeT = now;
       floatText('Zu stark! Level ' + m.lv + ' nötig', 'hero');
@@ -625,8 +638,8 @@ function floatText(txt, who){
 // Pfeil zeigt auf das aktuelle Monster (bei mehreren das mit dem niedrigsten Level), danach zur Truhe
 const fwd = new THREE.Vector3(), camUp = new THREE.Vector3(), camQ = new THREE.Quaternion();
 function updateArrow(){
-  let target = phase === 'clean' ? monsters.filter(m => m.alive).sort((a, b) => a.lv - b.lv)[0] : null;
-  if (!target && phase === 'clean' && chest && !chest.open) target = {base: chest.base, lv: 0, chest: true};
+  let target = phase === 'clean' && !TRAIN ? monsters.filter(m => m.alive).sort((a, b) => a.lv - b.lv)[0] : null;
+  if (!target && phase === 'clean' && !TRAIN && chest && !chest.open) target = {base: chest.base, lv: 0, chest: true};
   $('arrow').classList.toggle('hide', !target);
   if (!target) return;
   const cam = viewCam();
@@ -655,7 +668,7 @@ const SINK_MS = 1500;                      // Dauer des Versinkens
 function clipAll(obj, plane){ obj.traverse(o => { if (o.material) { o.material.clippingPlanes = [plane]; o.material.needsUpdate = true; } }); }
 
 function animateMonsters(){
-  if (!monsters.length) return;
+  if (!monsters.length || TRAIN) return;
   viewCam().getWorldPosition(camPos);
   for (const m of monsters) {
     const face = o => o.lookAt(camPos.x, o.position.y, camPos.z);
@@ -1185,6 +1198,43 @@ function hideResult(){ $('result').classList.add('hide'); }
 $('showRes').onclick = () => showResult();
 $('resGo').onclick = hideResult;
 $('resAgain').onclick = () => { hideResult(); $('clear').onclick(); };
+
+// ---------- Kippschalter im laufenden Spiel ----------
+// Raum und gesaugte Fläche bleiben. Training: Monster, Truhe, Zeitabläufe und Level des Dungeons pausieren;
+// zurück im Dungeon geht es dort weiter. Wurde der Dungeon noch nicht betreten, beginnt er beim ersten Umschalten.
+let pauseAt = 0, dungeonStarted = false, resultPending = null;
+function redrawFloor(){
+  if (grid) { for (let i = 0; i < grid.inside.length; i++) setPixel(i); grid.ctx.putImageData(grid.img, 0, 0); grid.tex.needsUpdate = true; }
+  if (free) for (const ch of free.chunks.values()) {
+    for (let i = 0; i < ch.passes.length; i++) if (ch.passes[i]) passColor(ch.img.data, i * 4, ch.passes[i]);
+    ch.ctx.putImageData(ch.img, 0, 0); ch.tex.needsUpdate = true;
+  }
+}
+function setTrain(on){
+  if (on === TRAIN) return;
+  $(on ? 'modeTrain' : 'modeDungeon').checked = true; readMode();   // merkt die Wahl auch für den nächsten Start
+  hideResult();
+  if (on) {
+    trainS0 = score() + 0; pauseAt = now;
+    floatText('Training', 'up');
+  } else {
+    if (trainS0 !== null) xpPaused += score() - trainS0;
+    trainS0 = null;
+    const d = now - pauseAt;                 // pausierte Zeit nachschieben
+    if (nextAt) nextAt += d;
+    for (const m of monsters) { m.dieT += d; m.lungeT += d; if (m.spawnT !== undefined) m.spawnT += d; }
+    if (chest) chest.openT += d;
+    if (phase === 'clean' && !dungeonStarted && grid) {
+      dungeonStarted = true; nextAt = now + 2500;
+      floatText('Du betrittst den Dungeon!', 'up'); buzz([80, 60, 80]);
+    } else if (phase === 'clean') floatText('Zurück im Dungeon', 'up');
+  }
+  dungeon.visible = !TRAIN;
+  redrawFloor(); updateLevel(); updatePct(); updateUI();
+  if (!TRAIN && free && phase === 'clean') statusEl.textContent = 'Der Dungeon braucht einen Raum: „Raum festlegen“ tippen und die Ränder abfahren.';
+  if (!TRAIN && resultPending !== null) { const t = resultPending; resultPending = null; showResult(t); }
+}
+$('modeSw').onclick = () => setTrain(!TRAIN);
 
 // ---------- Schleife ----------
 let now = 0;
