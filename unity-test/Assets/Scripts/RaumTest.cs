@@ -153,47 +153,68 @@ public class RaumTest : MonoBehaviour
 
     IEnumerator BildErkennungStarten()
     {
-        // warten, bis ARCore bereit ist (prüft/installiert ggf. "Google Play-Dienste für AR")
-        while (ARSession.state < ARSessionState.Ready)
+        // Warten, bis ARCore wirklich läuft. (Vorher war "Ready" zu früh: die native ARCore-Sitzung
+        // gab es noch nicht, deshalb wurde das Marker-Bild mit ErrorUnknown abgelehnt.)
+        while (ARSession.state != ARSessionState.SessionTracking)
         {
             if (ARSession.state == ARSessionState.Unsupported) { m_BildStatus = "ARCore wird nicht unterstützt"; yield break; }
+            m_BildStatus = "Bilderkennung wartet auf Tracking …";
             yield return null;
         }
+        yield return new WaitForSeconds(0.5f);
 
+        // Weg 1: fertige Bibliothek aus dem Build (vom Editor angelegt, von arcoreimg vorbereitet)
+        var fertig = Resources.Load<XRReferenceImageLibrary>("RaumMarkerBibliothek");
+        bool fertigOk = false;
+        if (fertig != null && fertig.count > 0 && fertig.dataStore.TryGetValue("com.unity.xr.arcore", out var arcoreDaten) && arcoreDaten != null && arcoreDaten.Length > 0)
+        {
+            try
+            {
+                m_Images.referenceLibrary = fertig;
+                m_Images.requestedMaxNumberOfMovingImages = 1;
+                m_Images.enabled = true;
+                m_BildStatus = "Marker bereit (" + (MarkerBreiteM * 100f).ToString("0") + " cm, Bibliothek)";
+                fertigOk = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Fertige Bibliothek ging nicht: " + e);
+                m_BildStatus = "Bibliothek-Fehler: " + e.Message + " – versuche Laufzeit-Weg";
+            }
+        }
+        if (fertigOk) yield break;
+
+        // Weg 2 (Ersatz): Bild zur Laufzeit hinzufügen, mit Wiederholungen
         var daten = Resources.Load<TextAsset>(MarkerName);
         if (daten == null) { m_BildStatus = "Marker-Bild fehlt im Projekt"; yield break; }
         var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
         tex.LoadImage(daten.bytes);
 
-        MutableRuntimeReferenceImageLibrary lib = null;
-        try
-        {
-            lib = m_Images.CreateRuntimeLibrary() as MutableRuntimeReferenceImageLibrary;
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("CreateRuntimeLibrary (Manager aus) fehlgeschlagen: " + e.Message);
-        }
-        if (lib == null)
-        {
-            // zweiter Versuch mit eingeschaltetem Manager
-            m_Images.enabled = true;
-            yield return null;
-            try { lib = m_Images.CreateRuntimeLibrary() as MutableRuntimeReferenceImageLibrary; }
-            catch (Exception e) { m_BildStatus = "Bilderkennung nicht verfügbar: " + e.Message; yield break; }
-        }
-        if (lib == null) { m_BildStatus = "Bilderkennung: keine veränderbare Bibliothek"; yield break; }
-
-        var job = lib.ScheduleAddImageWithValidationJob(tex, MarkerName, MarkerBreiteM);
-        while (!job.jobHandle.IsCompleted) yield return null;
-        job.jobHandle.Complete();
-
-        m_Images.referenceLibrary = lib;
-        m_Images.requestedMaxNumberOfMovingImages = 1;
         m_Images.enabled = true;
-        m_BildStatus = job.status == AddReferenceImageJobStatus.Success
-            ? "Marker bereit (" + (MarkerBreiteM * 100f).ToString("0") + " cm)"
-            : "Marker-Bild abgelehnt: " + job.status;
+        yield return null;
+        string letzter = "";
+        for (int versuch = 1; versuch <= 5; versuch++)
+        {
+            MutableRuntimeReferenceImageLibrary lib = null;
+            try { lib = m_Images.CreateRuntimeLibrary() as MutableRuntimeReferenceImageLibrary; }
+            catch (Exception e) { letzter = e.Message; }
+            if (lib != null)
+            {
+                var job = lib.ScheduleAddImageWithValidationJob(tex, MarkerName, MarkerBreiteM);
+                while (!job.jobHandle.IsCompleted) yield return null;
+                job.jobHandle.Complete();
+                if (job.status == AddReferenceImageJobStatus.Success)
+                {
+                    m_Images.referenceLibrary = lib;
+                    m_Images.requestedMaxNumberOfMovingImages = 1;
+                    m_BildStatus = "Marker bereit (" + (MarkerBreiteM * 100f).ToString("0") + " cm, Laufzeit, Versuch " + versuch + ")";
+                    yield break;
+                }
+                letzter = job.status.ToString();
+            }
+            m_BildStatus = "Marker-Bild abgelehnt: " + letzter + " (Versuch " + versuch + "/5)";
+            yield return new WaitForSeconds(2f);
+        }
     }
 
     // =====================================================================

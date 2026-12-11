@@ -37,6 +37,7 @@ public static class ProjektSetup
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
 
         ArCoreLoaderEinschalten();
+        MarkerBibliothek.Sicherstellen();
 
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Szene, true) };
         AssetDatabase.SaveAssets();

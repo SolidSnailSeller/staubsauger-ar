@@ -72,5 +72,5 @@ Hinweis: Ist beim Unity-Konto Zwei-Faktor-Anmeldung an, kann die Cloud-Aktivieru
 
 - Unity 6000.3.28f1 (6.3 LTS), AR Foundation 6.3.5, Google ARCore XR Plugin 6.3.5, Input System 1.19.0, Built-in Render Pipeline, IL2CPP/ARM64, min. Android 10.
 - Die Szene wird komplett per Code aufgebaut (`Assets/Scripts/RaumTest.cs`), es gibt keine Prefabs.
-- Marker-Bild: `Assets/Resources/raummarker.bytes` (PNG), wird zur Laufzeit in die ARCore-Bildbibliothek geladen; Breite 18 cm ist im Code fest eingestellt (`MarkerBreiteM`).
+- Marker-Bild: `Assets/Marker/raummarker.png`. Der Editor legt daraus automatisch `Assets/Resources/RaumMarkerBibliothek.asset` an (auch vor jedem Build). Beim Build bewertet ARCore das Bild; eine Warnung „Low scoring image“ in der Konsole bitte melden. Falls die Bibliothek fehlt, lädt die App das Bild ersatzweise zur Laufzeit (`Assets/Resources/raummarker.bytes`). Breite 18 cm ist fest eingestellt (`MarkerBreiteM`).
 - Cloud-Build: `.github/workflows/unity-raumtest.yml` (GameCI unity-builder v4, Methode `ProjektSetup.CloudBuild`).
