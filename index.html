@@ -34,7 +34,11 @@ button:disabled{opacity:.4}
 #bar{height:8px;border-radius:4px;background:#26364f;margin-top:8px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--mint)}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
-#bottom{transition:transform .4s}#bottom.lift{transform:translateY(-140px)}
+#bottom{transition:transform .4s,opacity .5s}#bottom.lift{transform:translateY(-140px)}
+#top{transition:opacity .5s}
+#hud.idle #top,#hud.idle #bottom{opacity:0;pointer-events:none}
+#tapHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);border-radius:12px;padding:4px 12px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
+#hud.idle #tapHint{animation:hint 4s forwards}@keyframes hint{0%{opacity:0}15%,75%{opacity:.85}100%{opacity:0}}
 #bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
 .hide{display:none!important}
 .hprow{display:flex;justify-content:space-between;font-size:15px;margin-top:4px}
@@ -62,7 +66,7 @@ button:disabled{opacity:.4}
   <ol>
     <li>Auf „AR starten“ tippen und Kamera erlauben.</li>
     <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
-    <li>Ring auf eine Raumecke setzen und auf den Bildschirm tippen. So alle Ecken antippen, dann „Fläche fertig“.</li>
+    <li>Raum aufnehmen, auf eine von zwei Arten: Ring auf eine Raumecke setzen und tippen, so alle Ecken, dann „Fläche fertig“. Oder „Wände ablaufen“: mit dem Ring (der Düse) einmal an allen Wänden entlangfahren, bis du wieder am Start bist.</li>
     <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün und zählt als gründlich.</li>
     <li>Im Raum stehen Staubmonster mit einem Level-Schild. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark. Der Pfeil zeigt zum nächsten Ziel, nach dem Boss zur Schatztruhe.</li>
   </ol>
@@ -90,9 +94,16 @@ button:disabled{opacity:.4}
   <div id="arrow" class="hide"><svg viewBox="0 0 100 100"><path id="arrowPath" d="M50 6 L88 58 L64 58 L64 94 L36 94 L36 58 L12 58 Z" fill="#3ee6a0" stroke="#0f1a2b" stroke-width="5" stroke-linejoin="round"/></svg><span id="arrowTxt"></span></div>
   <div id="warn" class="hide">Tracking verloren. Handy langsam bewegen, Kamera nicht verdecken, für Licht sorgen.</div>
   <div id="flash"></div>
+  <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
   <div id="bottom">
     <button id="autoFloor" class="sec hide" disabled>Boden übernehmen</button>
+    <button id="walk" class="sec hide">Wände ablaufen</button>
+    <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
+    <button id="walkOk" class="hide">Ecken übernehmen</button>
+    <button id="walkTol" class="sec hide">Glättung: 5 cm</button>
+    <button id="walkAgain" class="sec hide">Nochmal</button>
+    <button id="walkCancel" class="sec hide">Abbrechen</button>
     <button id="undo" class="sec">Ecke zurück</button>
     <button id="done" disabled>Fläche fertig</button>
     <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
@@ -204,6 +215,8 @@ hud.addEventListener('beforexrselect', e => { if (e.target.closest('button')) e.
 
 // ---------- Ecken setzen ----------
 function onSelect(){
+  if (uiWake() || performance.now() - uiWokeAt < 350) return;   // Tippen holt nur die Bedienung zurück
+  if (phase === 'walk' || phase === 'walkPreview') return;
   if (phase === 'marker') { markerTap(); return; }
   if (phase === 'clean' || !hitOk) return;
   if (floorY === null) floorY = hitPos.y;
@@ -264,7 +277,7 @@ $('done').onclick = () => {
   grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, tex, ctx, img, mesh};
   for (let i = 0; i < inside.length; i++) setPixel(i);
   ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
-  phase = 'clean'; reticle.visible = false; updateUI(); spawnMonsters();
+  phase = 'clean'; reticle.visible = false; updateUI(); spawnMonsters(); updatePct();
 };
 
 // Bildzeile 0 = kleinste z (Plane nach rotateX(-90°) + flipY der Textur)
@@ -301,7 +314,7 @@ function updatePct(){
   const p = grid ? grid.done / grid.total * 100 : 0;
   $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
   $('barfill').style.width = p + '%';
-  if (grid) $('area').textContent = (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² · gründlich ' + Math.floor(grid.thor / grid.total * 100) + ' %';
+  $('area').textContent = !grid ? '' : (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m² · gründlich ' + Math.floor(grid.thor / grid.total * 100) + ' %';
 }
 
 $('mode').onclick = () => {
@@ -322,23 +335,30 @@ $('clear').onclick = () => {
 };
 $('reset').onclick = () => {
   if (grid) { scene.remove(grid.mesh); grid.mesh.geometry.dispose(); grid.tex.dispose(); grid = null; }
-  removeMonsters(); corners = []; cornerGroup.clear(); floorY = null; drawOutline();
+  removeMonsters(); corners = []; cornerGroup.clear(); floorY = testMode ? 0 : null; drawOutline(); walkHide();
   phase = 'search'; nozzle.visible = false; updateUI(); updatePct();
 };
 $('exit').onclick = () => testMode ? location.reload() : session && session.end();
 
 function updateUI(){
   const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
-  for (const id of ['undo','done']) $(id).classList.toggle('hide', !setup);
+  const walking = phase === 'walk', preview = phase === 'walkPreview';
+  for (const id of ['undo','done','walk']) $(id).classList.toggle('hide', !setup);
   $('autoFloor').classList.toggle('hide', !setup || !planesOn);
-  for (const id of ['mode','brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean);
-  $('loadRoom').classList.toggle('hide', marker);
+  for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean);
+  $('mode').classList.toggle('hide', !clean && !walking);
+  $('walkEnd').classList.toggle('hide', !walking);
+  for (const id of ['walkOk','walkTol','walkAgain']) $(id).classList.toggle('hide', !preview);
+  $('walkCancel').classList.toggle('hide', !walking && !preview);
+  $('loadRoom').classList.toggle('hide', marker || walking || preview);
   $('saveRoom').disabled = corners.length < 3;
   for (const id of ['markerCancel','markerDone']) $(id).classList.toggle('hide', !marker);
   $('lvlrow').classList.toggle('hide', !clean);
   $('done').disabled = corners.length < 3;
   if (marker) markerStatus();
-  else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und auf den Bildschirm tippen.';
+  else if (walking) walkStatus();
+  else if (preview) return;
+  else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und tippen, oder „Wände ablaufen“.';
   else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
   else statusEl.textContent = 'Saugen bringt Level. Fahr mit dem Ring über ein Monster mit grünem Schild, um es zu besiegen.';
 }
@@ -604,6 +624,146 @@ function checkPlanes(frame, ref){
   }
 }
 
+// ---------- Raum durch Ablaufen der Wände aufnehmen ----------
+// Der Düsenring fährt einmal an allen Wänden entlang. Die Spur wird aufgezeichnet. Zurück am
+// gelben Startkreis (oder mit „Ablaufen fertig“) wird sie zu einem Vieleck mit geraden Wänden
+// vereinfacht (Douglas-Peucker). Abgerundete Ecken, wo die Düse nicht hinkommt, werden zur
+// spitzen Ecke verlängert. Danach Vorschau: übernehmen, Glättung ändern oder nochmal.
+const WALK_MAX = 20000, WALK_STEP = 0.02, WALK_CLOSE = 0.25, WALK_TOLS = [0.03, 0.05, 0.08, 0.12];
+let walkPts = [], walkLen = 0, walkAway = false, walkPoly = [], walkTol = CFG.walkTol / 100;
+const walkBuf = new Float32Array(WALK_MAX * 3);
+const walkGeo = new THREE.BufferGeometry(); walkGeo.setAttribute('position', new THREE.BufferAttribute(walkBuf, 3)); walkGeo.setDrawRange(0, 0);
+const walkLine = new THREE.Line(walkGeo, new THREE.LineBasicMaterial({color:0xffc04a, depthTest:false, transparent:true}));
+walkLine.renderOrder = 9; walkLine.frustumCulled = false; walkLine.visible = false; scene.add(walkLine);
+const walkStart = ring(WALK_CLOSE - 0.015, WALK_CLOSE, 0xffc04a);
+const walkGroup = new THREE.Group(); scene.add(walkGroup);
+const m2 = v => v.toFixed(1).replace('.', ',');
+
+function walkHide(){ walkLine.visible = false; walkStart.visible = false; walkGroup.clear(); walkPts = []; walkPoly = []; }
+function startWalk(){
+  corners = []; cornerGroup.clear(); drawOutline(); walkHide();
+  walkLen = 0; walkAway = false; walkGeo.setDrawRange(0, 0);
+  walkLine.visible = true; walkLine.material.opacity = 1;
+  phase = 'walk'; reticle.visible = false; updateUI();
+}
+function walkAdd(x, z){
+  const last = walkPts.at(-1);
+  if (last) { const d = Math.hypot(x - last.x, z - last.z); if (d < WALK_STEP) return; walkLen += d; }
+  if (walkPts.length >= WALK_MAX) return;
+  walkPts.push({x, z});
+  const i = walkPts.length - 1;
+  walkBuf[i*3] = x; walkBuf[i*3+1] = floorY + 0.004; walkBuf[i*3+2] = z;
+  walkGeo.setDrawRange(0, walkPts.length); walkGeo.attributes.position.needsUpdate = true;
+  if (i === 0) { walkStart.position.set(x, floorY + 0.003, z); walkStart.visible = true; }
+  const s = walkPts[0], ds = Math.hypot(x - s.x, z - s.z);
+  if (ds > WALK_CLOSE * 2.4) walkAway = true;
+  if (walkAway && walkLen > 1.5 && ds < WALK_CLOSE) { buzz([60, 40, 60]); finishWalk(); return; }
+  walkStatus(ds);
+}
+function walkStatus(ds){
+  $('walkEnd').disabled = walkPts.length < 10;
+  if (floorY === null) { statusEl.textContent = 'Erst Boden suchen: Handy langsam schwenken.'; return; }
+  statusEl.textContent = !walkPts.length ? 'Düsenring an eine Wand setzen und langsam an allen Wänden entlangfahren. Der Ring ist die Düse.'
+    : 'Aufgenommen: ' + m2(walkLen) + ' m. Weiter an der Wand entlang. Zurück im gelben Kreis schließt den Raum' + (walkAway && ds !== undefined ? ' (noch ' + m2(ds) + ' m).' : '.');
+}
+function finishWalk(){
+  if (walkPts.length < 10 || walkLen < 1) { floatText('Spur zu kurz', 'hero'); return; }
+  phase = 'walkPreview'; walkStart.visible = false; nozzle.visible = false; walkLine.material.opacity = 0.45;
+  updateUI(); computeWalkPoly();
+}
+function computeWalkPoly(){
+  walkPoly = simplifyClosed(walkPts, walkTol);
+  walkGroup.clear();
+  const ok = walkPoly.length >= 3;
+  if (ok) {
+    const pts = walkPoly.map(c => new THREE.Vector3(c.x, floorY + 0.005, c.z)); pts.push(pts[0].clone());
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0x3ee6a0, depthTest:false}));
+    l.renderOrder = 10; walkGroup.add(l);
+    for (const c of walkPoly) {
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0x3ee6a0, depthTest:false}));
+      d.renderOrder = 11; d.position.set(c.x, floorY + 0.006, c.z); walkGroup.add(d);
+    }
+  }
+  $('walkTol').textContent = 'Glättung: ' + Math.round(walkTol * 100) + ' cm';
+  $('walkOk').disabled = !ok;
+  statusEl.textContent = ok ? walkPoly.length + ' Ecken, ' + m2(polyArea(walkPoly)) + ' m². Passt die grüne Linie zu den Wänden? Dann „Ecken übernehmen“. Zu viele Ecken: Glättung höher.'
+    : 'Aus der Spur ließ sich keine Fläche machen. Bitte „Nochmal“.';
+}
+// Abstand von Punkt p zur Geraden durch a und b
+function lineDist(p, a, b){ const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1e-9; return Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / L; }
+function dpChain(pts, a, b, eps, out){        // fügt die nötigen Punkte zwischen a und b (ohne a, b) an
+  let best = -1, bi = -1;
+  for (let i = a + 1; i < b; i++) { const d = lineDist(pts[i], pts[a], pts[b]); if (d > best) { best = d; bi = i; } }
+  if (best > eps) { dpChain(pts, a, bi, eps, out); out.push(pts[bi]); dpChain(pts, bi, b, eps, out); }
+}
+function lineHit(a, b, c, d){                 // Schnittpunkt der Geraden a-b und c-d
+  const r = {x: b.x - a.x, z: b.z - a.z}, s = {x: d.x - c.x, z: d.z - c.z}, den = r.x * s.z - r.z * s.x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * s.z - (c.z - a.z) * s.x) / den;
+  return {x: a.x + r.x * t, z: a.z + r.z * t};
+}
+function simplifyClosed(pts, eps){
+  if (pts.length < 3) return [];
+  let far = 1, fd = -1;                       // geschlossen: Start und weitester Punkt teilen die Spur in zwei Hälften
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[0].x, pts[i].z - pts[0].z); if (d > fd) { fd = d; far = i; } }
+  // Über den Start hinaus gefahren? Spur dort abschneiden, wo sie dem Start am nächsten kommt
+  let cut = pts.length - 1, cd = Infinity;
+  for (let i = Math.floor(pts.length * 0.7); i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[0].x, pts[i].z - pts[0].z); if (d < cd) { cd = d; cut = i; } }
+  if (cd < 0.3) pts = pts.slice(0, cut + 1);
+  if (far > cut) far = Math.floor(cut / 2);
+  const ring = pts.concat([pts[0]]);
+  let out = [ring[0]]; dpChain(ring, 0, far, eps, out); out.push(ring[far]); dpChain(ring, far, ring.length - 1, eps, out);
+  const cutMax = Math.max(eps * 2.5, 0.12);   // so weit schneidet die Spur eine Ecke höchstens ab
+  for (let changed = true, guard = 0; changed && guard < 500; guard++) {
+    changed = false;
+    const n = out.length; if (n <= 3) break;
+    for (let i = 0; i < n; i++) {
+      const a = out[(i + n - 1) % n], b = out[i], c = out[(i + 1) % n], d = out[(i + 2) % n];
+      // Punkt fast auf der Geraden (z. B. der Startpunkt mitten an einer Wand): weg damit
+      if (lineDist(b, a, c) < eps) { out.splice(i, 1); changed = true; break; }
+      // schräge Kante b-c an einer Ecke, weil die Düse nicht ganz hineinkam: Wände bis zum Schnitt verlängern
+      const x = n > 3 && lineHit(a, b, c, d);
+      if (!x) continue;
+      const ahead = (x.x - b.x) * (b.x - a.x) + (x.z - b.z) * (b.z - a.z) > -1e-4 && (x.x - c.x) * (c.x - d.x) + (x.z - c.z) * (c.z - d.z) > -1e-4;
+      if (ahead && lineDist(x, b, c) < cutMax && Math.hypot(x.x - b.x, x.z - b.z) < 0.6 && Math.hypot(x.x - c.x, x.z - c.z) < 0.6) {
+        out.splice(i, 1, x); out.splice(out.indexOf(c), 1); changed = true; break;
+      }
+    }
+  }
+  return out.length >= 3 ? out.map(p => ({x: p.x, z: p.z})) : [];
+}
+$('walk').onclick = startWalk;
+$('walkEnd').onclick = finishWalk;
+$('walkAgain').onclick = startWalk;
+$('walkTol').onclick = () => { walkTol = WALK_TOLS.find(v => v > walkTol + 1e-6) ?? WALK_TOLS[0]; computeWalkPoly(); };
+$('walkCancel').onclick = () => { walkHide(); phase = 'search'; updateUI(); };
+$('walkOk').onclick = () => {
+  if (walkPoly.length < 3) return;
+  corners = walkPoly.map(c => ({x: c.x, z: c.z})); walkHide();
+  for (const c of corners) {
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
+    dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
+  }
+  drawOutline(); $('done').onclick();
+  floatText('Raum aufgenommen', 'up');
+};
+
+// ---------- Bedienung automatisch ausblenden ----------
+// Nach CFG.uiHide Sekunden ohne Antippen verschwinden Anzeige oben und Knöpfe; Antippen holt sie zurück.
+// Nicht während Wand-Aufnahme, Vorschau und Marker-Suche. Warnungen, Pfeil und Einblendungen bleiben.
+let uiLastUse = performance.now(), uiIdle = false, uiWokeAt = -1e9;
+function uiWake(){
+  uiLastUse = performance.now();
+  if (!uiIdle) return false;
+  uiIdle = false; hud.classList.remove('idle'); uiWokeAt = uiLastUse; return true;
+}
+function uiCheckIdle(){
+  const may = CFG.uiHide > 0 && hud.classList.contains('on') && (phase === 'clean' || phase === 'search' || phase === 'corners');
+  if (!may) { if (uiIdle) uiWake(); uiLastUse = performance.now(); return; }
+  if (!uiIdle && performance.now() - uiLastUse > CFG.uiHide * 1000) { uiIdle = true; hud.classList.add('idle'); }
+}
+addEventListener('pointerdown', () => uiWake(), true);
+
 // ---------- Marker: Raum speichern und wieder laden ----------
 // Bis zu 3 ausgedruckte QR-Marker (marker.html, ?nr=2, ?nr=3) liegen fest auf dem Boden.
 // Gespeichert werden die Ecken und alle gesehenen Marker in einem gemeinsamen Raum-Koordinatensystem.
@@ -846,11 +1006,15 @@ $('test').onclick = () => {
   $('done').onclick();
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v = new THREE.Vector2(), hit = new THREE.Vector3();
   addEventListener('pointermove', e => {
-    if (phase !== 'clean') return;
     v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(v, camera);
-    if (ray.ray.intersectPlane(plane, hit)) { nozzle.visible = true; nozzle.position.set(hit.x, 0.004, hit.z); nozzleAt(hit.x, hit.z, now); }
+    if (!ray.ray.intersectPlane(plane, hit)) return;
+    if (phase === 'clean' || phase === 'walk') { nozzle.visible = true; nozzle.position.set(hit.x, 0.004, hit.z); }
+    if (phase === 'clean') nozzleAt(hit.x, hit.z, now);
+    else if (phase === 'walk') walkAdd(hit.x, hit.z);
+    else if (phase === 'search' || phase === 'corners') { hitPos.set(hit.x, 0, hit.z); hitOk = true; reticle.visible = true; reticle.position.copy(hitPos); }
   });
+  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') onSelect(); });
 };
 function nozzleAt(x, z, t){ paint(x, z, t); touchMonsters(x, z); }
 
@@ -885,11 +1049,13 @@ function checkTracking(frame){
 }
 function loopBody(t, frame){
   if (frame) checkTracking(frame);
-  if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker')) {
+  uiCheckIdle();
+  if (frame && hitSource && phase === 'walkPreview') { reticle.visible = false; nozzle.visible = false; }
+  else if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker' || phase === 'walk')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
     if (phase === 'search' || phase === 'corners') checkPlanes(frame, ref);
-    if (phase !== 'clean') {
+    if (phase !== 'clean' && !(phase === 'walk' && floorY !== null)) {
       const hits = frame.getHitTestResults(hitSource);
       for (const h of hits) {
         const pose = h.getPose(ref); if (!pose) continue;
@@ -903,7 +1069,8 @@ function loopBody(t, frame){
       reticle.visible = hitOk;
       if (hitOk) reticle.position.copy(hitPos);
       if (phase === 'marker') { if (hitOk && floorY === null) { floorY = hitPos.y; markerStart = now; updateUI(); } scanXRCamera(frame); }
-      if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen.';
+      if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen, oder „Wände ablaufen“.';
+      if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; walkStatus(); }
     } else {
       const cam = renderer.xr.getCamera();
       cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
@@ -914,7 +1081,7 @@ function loopBody(t, frame){
         if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
       }
       nozzle.visible = ok;
-      if (ok) { nozzle.position.set(x, floorY + 0.004, z); nozzleAt(x, z, t); }
+      if (ok) { nozzle.position.set(x, floorY + 0.004, z); if (phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
     }
   } else if (!testMode) reticle.visible = false;
   animateMonsters();
