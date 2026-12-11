@@ -69,7 +69,7 @@ button:disabled{opacity:.4}
     <li>Handy langsam schwenken, bis ein Ring auf dem Boden liegt.</li>
     <li>Raum aufnehmen, auf eine von zwei Arten: Ring auf eine Raumecke setzen und tippen, so alle Ecken, dann „Fläche fertig“. Oder „Wände ablaufen“: mit dem Ring (der Düse) einmal an allen Wänden entlangfahren, bis du wieder am Start bist.</li>
     <li>Handy schräg nach unten auf die Stelle halten, wo die Saugdüse ist, und saugen. Zweimal drüber gesaugt wird dunkelgrün und zählt als gründlich.</li>
-    <li>Im Raum stehen Staubmonster mit einem Level-Schild. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark. Der Pfeil zeigt zum nächsten Ziel, nach dem Boss zur Schatztruhe.</li>
+    <li>Im Raum erscheinen nacheinander Staubmonster mit einem Level-Schild, das Level steigt bis zum Boss. Durch Saugen steigt dein Level. Ist das Schild grün, fahr mit dem Ring über das Monster und es ist besiegt (+1 Level). Rot heißt: noch zu stark. Nach jedem Sieg taucht kurz darauf das nächste an einer zufälligen Stelle auf. Der Pfeil zeigt zum aktuellen Monster, nach dem Boss zur Schatztruhe.</li>
   </ol>
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
@@ -453,19 +453,35 @@ function randomSpot(avoid, minD){
   }
   return best;
 }
+// Monster erscheinen nacheinander: erst das schwächste, nach jedem Sieg (nach CFG.nextS s) das nächste,
+// zuletzt der Boss, danach die Truhe. Neuer Platz zufällig, möglichst weit weg von Düse und letzten Monstern.
+let nextIdx = 0, nextAt = 0;               // nextAt: Zeitpunkt fürs nächste Erscheinen (0 = keins geplant)
 function spawnMonsters(){
-  removeMonsters(); kills = 0;
-  const pos = [];
-  for (let k = 0; k < MON_LEVELS.length; k++) {
-    const p = randomSpot(pos, 0.8); pos.push(p);
-    const m = makeMonster(MON_LEVELS[k], MON_HEIGHTS[k], k === MON_LEVELS.length - 1);
-    m.base.set(p.x, floorY, p.z); m.sockel.position.copy(m.base); m.g.position.copy(m.base);
-    monsters.push(m);
-  }
+  removeMonsters(); kills = 0; nextIdx = 0; nextAt = 0;
   level = 0; updateLevel();
+  spawnNext(true);
 }
+function avoidSpots(){
+  const a = monsters.filter(m => !m.gone).map(m => ({x:m.base.x, z:m.base.z}));
+  if (nozzle.visible) a.push({x:nozzle.position.x, z:nozzle.position.z});
+  return a;
+}
+function spawnNext(first){
+  nextAt = 0;
+  if (nextIdx >= MON_LEVELS.length) { spawnChest(); return; }
+  const k = nextIdx++, boss = k === MON_LEVELS.length - 1;
+  const p = randomSpot(avoidSpots(), 1.0);
+  const m = makeMonster(MON_LEVELS[k], MON_HEIGHTS[k], boss);
+  m.base.set(p.x, floorY, p.z); m.sockel.position.copy(m.base); m.g.position.copy(m.base); m.spawnT = now;
+  monsters.push(m);
+  if (!first) {
+    floatText(boss ? 'Der Boss ist erschienen!' : 'Ein neues Monster ist erschienen!', 'up'); buzz([40, 40, 40]);
+    statusEl.textContent = (boss ? 'Der Boss (Lv ' + m.lv + ')' : 'Monster ' + (k + 1) + ' von ' + MON_LEVELS.length + ' (Lv ' + m.lv + ')') + ' ist da. Folge dem Pfeil.';
+  }
+}
+function checkSpawn(){ if (phase === 'clean' && nextAt && now >= nextAt) spawnNext(false); }
 function spawnChest(){
-  const p = randomSpot(monsters.map(m => ({x:m.base.x, z:m.base.z})), 0.5);
+  const p = randomSpot(avoidSpots(), 1.0);
   const g = new THREE.Group(); const fig = standee('chest', 0.07); fig.position.y = BASE_H; g.add(fig);
   g.position.set(p.x, floorY, p.z); scene.add(g);
   const sockel = makeBase(0.07 * ASPECT.chest * 0.6, 0xffc04a); sockel.position.copy(g.position); scene.add(sockel);
@@ -484,9 +500,9 @@ function touchMonsters(x, z){
       m.corpse = standee('dead', m.h * 0.55); m.corpse.position.copy(m.base); m.corpse.position.y += BASE_H; m.corpse.visible = false; scene.add(m.corpse); drawLabel(m);
       floatText('Besiegt! +' + CFG.killBonus + ' Level', 'up'); buzz(60);
       updateLevel();
-      const left = monsters.filter(n => n.alive).length;
-      if (left) statusEl.textContent = 'Stark! Noch ' + left + ' Monster im Raum.';
-      else setTimeout(spawnChest, 900);
+      const left = MON_LEVELS.length - nextIdx;
+      if (!monsters.some(n => n.alive) && !nextAt) nextAt = now + (left ? CFG.nextS * 1000 : 900);
+      statusEl.textContent = left ? 'Stark! Noch ' + left + ' Monster, das nächste kommt gleich.' : 'Der Boss ist besiegt!';
     } else if (now - lastBlock > 1500) {
       lastBlock = now; m.lungeT = now;
       floatText('Zu stark! Level ' + m.lv + ' nötig', 'hero');
@@ -506,7 +522,7 @@ function floatText(txt, who){
   const d = document.createElement('div'); d.className = 'fl ' + who; d.textContent = txt;
   $('floats').appendChild(d); setTimeout(() => d.remove(), 1200);
 }
-// Pfeil zeigt auf das lebende Monster mit dem niedrigsten Level (= das nächste Ziel)
+// Pfeil zeigt auf das aktuelle Monster (bei mehreren das mit dem niedrigsten Level), danach zur Truhe
 const fwd = new THREE.Vector3(), camUp = new THREE.Vector3(), camQ = new THREE.Quaternion();
 function updateArrow(){
   let target = phase === 'clean' ? monsters.filter(m => m.alive).sort((a, b) => a.lv - b.lv)[0] : null;
@@ -555,6 +571,9 @@ function animateMonsters(){
     const lt = (now - m.lungeT) / 450;       // abwehren: Sprung nach vorn und zurück, rot aufleuchten
     const lunge = lt >= 0 && lt < 1 ? Math.sin(lt * Math.PI) : 0;
     const hop = Math.abs(Math.sin(now / 260 + m.lv)) * 0.08 * m.h;
+    const ap = Math.min(1, (now - (m.spawnT ?? -1e9)) / 500);   // Erscheinen: wächst aus dem Boden
+    const sc = ap < 1 ? Math.max(0.01, 1 - Math.pow(1 - ap, 3) + Math.sin(ap * Math.PI) * 0.15) : 1;
+    m.g.scale.setScalar(sc); m.sockel.scale.setScalar(Math.max(0.01, Math.min(1, ap * 2))); m.label.visible = ap >= 0.6;
     m.g.position.set(m.base.x + toCam.x * lunge * m.h, m.base.y + hop + lunge * 0.4 * m.h, m.base.z + toCam.z * lunge * m.h);
     face(m.g);
     m.body.material.color.set(lunge > 0 ? 0xff4030 : (m.boss ? 0xffb4a8 : 0xffffff));
@@ -1034,6 +1053,7 @@ function loopBody(t, frame){
       if (ok) { nozzle.position.set(x, floorY + 0.004, z); if (phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
     }
   } else if (!testMode) reticle.visible = false;
+  checkSpawn();
   animateMonsters();
   updateHero();
   updateArrow();
