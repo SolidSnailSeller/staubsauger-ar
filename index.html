@@ -98,7 +98,6 @@ button:disabled{opacity:.4}
   <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
   <div id="bottom">
-    <button id="autoFloor" class="sec hide" disabled>Boden übernehmen</button>
     <button id="walk" class="sec hide">Wände ablaufen</button>
     <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
     <button id="walkOk" class="hide">Ecken übernehmen</button>
@@ -181,7 +180,7 @@ let hitOk = false;
 startBtn.onclick = async () => {
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
-      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access','plane-detection'], domOverlay:{root:hud}
+      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access'], domOverlay:{root:hud}
     });
   } catch(e) {
     msg.textContent = e.name === 'NotAllowedError' || e.name === 'SecurityError'
@@ -202,7 +201,6 @@ startBtn.onclick = async () => {
     msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return;
   }
   camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
-  planesOn = !!(session.enabledFeatures && session.enabledFeatures.includes('plane-detection'));
   updateUI();
   session.addEventListener('select', onSelect);
   session.addEventListener('end', () => {
@@ -346,7 +344,6 @@ function updateUI(){
   const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
   const walking = phase === 'walk', preview = phase === 'walkPreview';
   for (const id of ['undo','done','walk']) $(id).classList.toggle('hide', !setup);
-  $('autoFloor').classList.toggle('hide', !setup || !planesOn);
   for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean);
   $('mode').classList.toggle('hide', !clean && !walking);
   $('walkEnd').classList.toggle('hide', !walking);
@@ -574,37 +571,8 @@ function animateMonsters(){
   }
 }
 
-// ---------- Boden automatisch (WebXR plane-detection, falls Chrome es anbietet) ----------
-// Nimmt die größte waagerechte erkannte Fläche auf Bodenhöhe als Raumfläche.
-let planesOn = false, wantAutoFloor = false, planeN = 0;
-$('autoFloor').onclick = () => { wantAutoFloor = true; };
+// Fläche eines Vielecks (x/z) in m²
 function polyArea(pts){ let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x + pts[i].x) * (pts[j].z - pts[i].z); return Math.abs(a / 2); }
-function checkPlanes(frame, ref){
-  if (!planesOn || !frame.detectedPlanes || (++planeN % 30 && !wantAutoFloor)) return;
-  let best = null;
-  frame.detectedPlanes.forEach(pl => {
-    if (pl.orientation && pl.orientation !== 'horizontal') return;
-    const pose = frame.getPose(pl.planeSpace, ref); if (!pose) return;
-    const m = new THREE.Matrix4().fromArray(pose.transform.matrix), v = new THREE.Vector3();
-    const pts = pl.polygon.map(p => { v.set(p.x, p.y, p.z).applyMatrix4(m); return {x: v.x, z: v.z, y: v.y}; });
-    if (pts.length < 3) return;
-    const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    if (floorY !== null && Math.abs(y - floorY) > 0.15) return;
-    const area = polyArea(pts);
-    if (!best || y < best.y - 0.2 || (Math.abs(y - best.y) <= 0.2 && area > best.area)) best = {pts, y, area};
-  });
-  $('autoFloor').disabled = !best;
-  $('autoFloor').textContent = best ? 'Boden übernehmen (' + best.area.toFixed(1).replace('.', ',') + ' m²)' : 'Boden übernehmen';
-  if (wantAutoFloor) {
-    wantAutoFloor = false;
-    if (!best) { floatText('Noch keine Bodenfläche erkannt', 'hero'); return; }
-    if (grid || corners.length) $('reset').onclick();
-    floorY = best.y;
-    corners = best.pts.map(p => ({x: p.x, z: p.z}));
-    drawOutline(); $('done').onclick();
-    floatText('Boden übernommen', 'up');
-  }
-}
 
 // ---------- Raum durch Ablaufen der Wände aufnehmen ----------
 // Der Düsenring fährt einmal an allen Wänden entlang. Die Spur wird aufgezeichnet. Zurück am
@@ -1037,7 +1005,6 @@ function loopBody(t, frame){
   else if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker' || phase === 'walk')) {
     const ref = renderer.xr.getReferenceSpace();
     hitOk = false;
-    if (phase === 'search' || phase === 'corners') checkPlanes(frame, ref);
     if (phase !== 'clean' && !(phase === 'walk' && floorY !== null)) {
       const hits = frame.getHitTestResults(hitSource);
       for (const h of hits) {
