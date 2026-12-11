@@ -35,8 +35,9 @@ button:disabled{opacity:.4}
 #bar i{display:block;height:100%;width:0;background:var(--mint)}
 #bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 #bottom{transition:transform .4s,opacity .5s}#bottom.lift{transform:translateY(-140px)}
-#top{transition:opacity .5s}
-#hud.idle #top,#hud.idle #bottom{opacity:0;pointer-events:none}
+#top,#status{transition:opacity .5s}
+#hud.idle #bottom,#hud.idle.idleAll #top{opacity:0;pointer-events:none}
+#hud.idle #status{display:none}
 #tapHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);border-radius:12px;padding:4px 12px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
 #hud.idle #tapHint{animation:hint 4s forwards}@keyframes hint{0%{opacity:0}15%,75%{opacity:.85}100%{opacity:0}}
 #bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
@@ -749,7 +750,8 @@ $('walkOk').onclick = () => {
 };
 
 // ---------- Bedienung automatisch ausblenden ----------
-// Nach CFG.uiHide Sekunden ohne Antippen verschwinden Anzeige oben und Knöpfe; Antippen holt sie zurück.
+// Nach CFG.uiHide Sekunden ohne Antippen verschwinden Knöpfe und Hinweistext; Fortschritt und Level oben bleiben
+// (beim Abstecken verschwindet die ganze Leiste oben). Antippen holt alles zurück.
 // Nicht während Wand-Aufnahme, Vorschau und Marker-Suche. Warnungen, Pfeil und Einblendungen bleiben.
 let uiLastUse = performance.now(), uiIdle = false, uiWokeAt = -1e9;
 function uiWake(){
@@ -760,7 +762,7 @@ function uiWake(){
 function uiCheckIdle(){
   const may = CFG.uiHide > 0 && hud.classList.contains('on') && (phase === 'clean' || phase === 'search' || phase === 'corners');
   if (!may) { if (uiIdle) uiWake(); uiLastUse = performance.now(); return; }
-  if (!uiIdle && performance.now() - uiLastUse > CFG.uiHide * 1000) { uiIdle = true; hud.classList.add('idle'); }
+  if (!uiIdle && performance.now() - uiLastUse > CFG.uiHide * 1000) { uiIdle = true; hud.classList.toggle('idleAll', phase !== 'clean'); hud.classList.add('idle'); }
 }
 addEventListener('pointerdown', () => uiWake(), true);
 
