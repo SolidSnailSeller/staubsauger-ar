@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Saug-AR Fotoabgleich (Test)</title>
+<style>
+/*
+Eigenständige Testseite: Raum über Fotos vom Boden wiederfinden statt über QR-Marker.
+Nicht von der Startseite verlinkt. Gleiche Farben wie das Spiel.
+*/
+:root{--bg:#0f1a2b;--ink:#eef3fb;--mint:#3ee6a0;--coral:#ff6b5a;--panel:rgba(15,26,43,.82)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#intro{max-width:560px;margin:0 auto;padding:32px 20px}
+h1{font-size:30px;line-height:1.1;margin:0 0 12px}
+#intro p{margin:0 0 14px;color:#c7d3e6}
+ol{padding-left:22px;color:#c7d3e6}ol li{margin-bottom:6px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:14px;border:0;background:var(--mint);color:#06281a;cursor:pointer}
+button.sec{background:#26364f;color:var(--ink)}
+button:disabled{opacity:.4}
+#start,#test,#selftest{width:100%;margin:6px 0}
+#start{font-size:19px}
+#msg{color:var(--coral);font-weight:600}
+#cvState{font-size:14px;color:#c7d3e6}
+#hud{display:none;position:fixed;inset:0;pointer-events:none}
+#hud.on{display:block}
+#top{position:absolute;left:12px;right:12px;top:12px;background:var(--panel);border-radius:16px;padding:10px 14px;pointer-events:auto}
+#status{font-size:15px}
+#thumbs{display:flex;gap:8px;margin-top:8px}
+#thumbs:empty{display:none}
+.th{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:3px solid #26364f}
+.th img{width:100%;height:100%;display:block;object-fit:cover}
+.th b{position:absolute;right:3px;bottom:1px;font-size:13px;text-shadow:0 1px 3px #000}
+.th.ok{border-color:var(--mint)}
+#info{font-size:13px;color:#c7d3e6;margin-top:4px}
+#bottom{position:absolute;left:12px;right:12px;bottom:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto;transition:transform .4s}
+#bottom.lift{transform:translateY(-140px)}
+#bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
+#cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.7);border-radius:50%;pointer-events:none}
+.hide{display:none!important}
+#warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="intro">
+  <h1>Fotoabgleich statt Marker (Test)</h1>
+  <p>Versuchsseite, getrennt vom Spiel. Statt ausgedruckter QR-Marker merkt sich die App 2–3 Fotos von markanten Stellen am Boden und findet den Raum darüber wieder.</p>
+  <ol>
+    <li>„AR starten“, Boden suchen, Raumecken antippen, „Fläche fertig“.</li>
+    <li>„Fotos speichern“: den Ring auf eine markante Stelle am Boden richten (Teppichmuster, Fliesenfugen, Holzmaserung, Türschwelle, Kante eines Teppichs), aus etwa 1 m Entfernung, dann „Foto aufnehmen“. 2–3 Stellen, möglichst weit auseinander. Dann „Speichern“.</li>
+    <li>AR beenden, Seite neu laden, wieder „AR starten“.</li>
+    <li>„Raum laden“ und das Handy nacheinander auf die fotografierten Stellen richten. Die Vorschaubilder oben zeigen, welche Stelle gemeint ist. Passt die abgesteckte Fläche wieder auf die echten Ecken?</li>
+  </ol>
+  <button id="start" disabled>Prüfe AR …</button>
+  <p id="msg"></p>
+  <p id="cvState">Bilderkennung (OpenCV, ca. 10 MB) lädt …</p>
+  <button id="test" class="sec">Ohne AR testen (simulierter Boden)</button>
+  <button id="selftest" class="sec">Selbsttest ohne AR (läuft automatisch)</button>
+  <p style="font-size:14px">Der gespeicherte Foto-Raum ist getrennt vom Marker-Raum des Spiels, das Spiel bleibt unverändert.</p>
+</div>
+
+<div id="hud">
+  <div id="top">
+    <div id="status">Handy langsam schwenken, bis der Ring auf dem Boden liegt.</div>
+    <div id="thumbs"></div>
+    <div id="info"></div>
+  </div>
+  <div id="cross" class="hide"></div>
+  <div id="warn" class="hide">Tracking verloren. Handy langsam bewegen, für Licht sorgen.</div>
+  <div id="bottom">
+    <button id="undo" class="sec">Ecke zurück</button>
+    <button id="done" disabled>Fläche fertig</button>
+    <button id="savePh" class="sec hide">Fotos speichern</button>
+    <button id="loadPh" class="sec hide">Raum laden</button>
+    <button id="shot" class="hide">Foto aufnehmen</button>
+    <button id="store" class="hide" disabled>Speichern</button>
+    <button id="finish" class="hide" disabled>Fertig</button>
+    <button id="cancel" class="sec hide">Abbrechen</button>
+    <button id="newSess" class="sec hide">Neuer AR-Start (Simulation)</button>
+    <button id="exit" class="sec">Beenden</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const $ = id => document.getElementById(id);
+const statusEl = $('status'), infoEl = $('info'), hud = $('hud'), msg = $('msg');
+
+// ---------- Bilderkennung im Hintergrund ----------
+const CV_URLS = ['https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js',
+                 'https://docs.opencv.org/4.10.0/opencv.js'];
+const worker = new Worker('foto-worker.js');
+let cvReady = false, jobN = 0;
+const pending = new Map();
+worker.onmessage = e => {
+  const m = e.data;
+  if (m.type === 'ready') { cvReady = true; $('cvState').textContent = 'Bilderkennung bereit.'; updateUI(); return; }
+  if (m.type === 'error') { $('cvState').textContent = 'Bilderkennung konnte nicht laden: ' + m.msg + '. Internet prüfen und neu laden.'; return; }
+  const p = pending.get(m.id); if (p) { pending.delete(m.id); p(m); }
+};
+const cvParam = new URLSearchParams(location.search).get('cv');   // nur zum Testen: eigene Adresse für opencv.js
+worker.postMessage({type: 'init', urls: cvParam ? [new URL(cvParam, location.href).href] : CV_URLS});
+function job(data){
+  const id = ++jobN;
+  return new Promise(res => { pending.set(id, res); worker.postMessage({type: 'job', id, ...data}, [data.img.buffer]); });
+}
+
+// ---------- Szene ----------
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local');
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.01, 30);
+const overlay = new THREE.Group(); scene.add(overlay);       // alles, was nicht ins "Kamerabild" gehört
+function ring(r1, r2, color){
+  const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({color, transparent: true, opacity: .9, depthTest: false}));
+  m.renderOrder = 10; m.visible = false; overlay.add(m); return m;
+}
+const reticle = ring(0.07, 0.09, 0xffffff);
+const cornerGroup = new THREE.Group(); overlay.add(cornerGroup);
+const squareGroup = new THREE.Group(); overlay.add(squareGroup);
+let outline = null, truthLine = null;
+
+// ---------- Zustand ----------
+let phase = 'search';              // search -> corners -> ready; psave / pload
+let floorY = null, corners = [];
+let hitOk = false; const hitPos = new THREE.Vector3();
+let session = null, hitSource = null, camAccess = false, glBinding = null, camFb = null;
+let sim = false, now = 0, busy = false, lastJob = 0, wantShot = false, lostSince = 0;
+let newPhotos = [];                // beim Speichern: {pts, desc, n, thumb, cx, cz}
+let found = [];                    // beim Laden: je Foto die erkannten Treffer (mehrere Bilder werden gemittelt)
+const ok = k => found[k] && found[k].length > 0;
+const ROOM_KEY = 'saugArFotoRaum1';
+const SAVE_HALF = 0.6, LOAD_HALF = 0.8, MPP = 0.003;   // Draufsicht 1,2 m bzw. 1,6 m, 3 mm pro Pixel
+const MIN_INL = 14, MIN_FEAT = 80, HITS_KEEP = 6, HITS_WANT = 3;
+
+function line(pts, color, closed = true){
+  const v = pts.map(c => new THREE.Vector3(c.x, floorY + 0.003, c.z)); if (closed) v.push(v[0].clone());
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color, depthTest: false}));
+  l.renderOrder = 11; overlay.add(l); return l;
+}
+function drawOutline(){
+  if (outline) { overlay.remove(outline); outline = null; }
+  if (corners.length >= 2) outline = line(corners, 0xffffff, phase !== 'corners');
+}
+function dot(c, color){
+  const d = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({color, depthTest: false}));
+  d.renderOrder = 12; d.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(d);
+}
+function clearRoom(){
+  corners = []; cornerGroup.clear(); squareGroup.clear(); drawOutline();
+  if (truthLine) { overlay.remove(truthLine); truthLine = null; }
+}
+
+function updateUI(){
+  const show = (id, on) => $(id).classList.toggle('hide', !on);
+  show('undo', phase === 'corners' || phase === 'search');
+  show('done', phase === 'corners' || phase === 'search');
+  $('done').disabled = corners.length < 3;
+  show('savePh', phase === 'ready');
+  show('loadPh', phase === 'ready' || phase === 'corners' || phase === 'search');
+  $('savePh').disabled = $('loadPh').disabled = !cvReady;
+  show('shot', phase === 'psave'); show('store', phase === 'psave'); $('store').disabled = !newPhotos.length;
+  show('finish', phase === 'pload'); $('finish').disabled = !found.some(f => f.length);
+  show('cancel', phase === 'psave' || phase === 'pload');
+  show('newSess', sim && phase !== 'psave' && phase !== 'pload');
+  show('cross', phase === 'pload');
+  const s = savedRoom();
+  if (!s) $('loadPh').disabled = true;
+}
+
+function savedRoom(){
+  try {
+    const r = JSON.parse(localStorage.getItem(ROOM_KEY));
+    if (!r || r.v !== 1 || !Array.isArray(r.corners) || r.corners.length < 3 || !Array.isArray(r.photos) || !r.photos.length) return null;
+    return r;
+  } catch(e) { return null; }
+}
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const rot = (th, u, v) => [Math.cos(th) * u - Math.sin(th) * v, Math.sin(th) * u + Math.cos(th) * v];
+
+// ---------- Start AR ----------
+(async () => {
+  if (!window.isSecureContext) { msg.textContent = 'Die Seite muss über https:// geöffnet werden.'; $('start').textContent = 'AR nicht verfügbar'; return; }
+  if (!navigator.xr) { msg.textContent = 'Dieser Browser kennt kein WebXR. Bitte Chrome auf dem Android-Handy nutzen (oder unten ohne AR testen).'; $('start').textContent = 'AR nicht verfügbar'; return; }
+  let ok = false; try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch(e) {}
+  if (!ok) { msg.textContent = 'AR wird hier nicht unterstützt.'; $('start').textContent = 'AR nicht verfügbar'; return; }
+  $('start').disabled = false; $('start').textContent = 'AR starten';
+})();
+
+$('start').onclick = async () => {
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'camera-access'], domOverlay: {root: hud}});
+  } catch(e) { msg.textContent = 'AR konnte nicht starten: ' + e.message; session = null; return; }
+  msg.textContent = ''; hud.classList.add('on');
+  $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 10000);
+  renderer.xr.setSession(session);
+  try { hitSource = await session.requestHitTestSource({space: await session.requestReferenceSpace('viewer')}); }
+  catch(e) { msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return; }
+  camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
+  if (!camAccess) infoEl.textContent = 'Achtung: Chrome gibt das Kamerabild nicht frei (camera-access). Fotoabgleich geht so nicht.';
+  session.addEventListener('select', () => {
+    if (phase === 'psave') { wantShot = true; return; }
+    if ((phase === 'search' || phase === 'corners') && hitOk) {
+      if (floorY === null) floorY = hitPos.y;
+      corners.push({x: hitPos.x, z: hitPos.z}); dot(corners[corners.length - 1], 0xff6b5a);
+      phase = 'corners'; drawOutline(); updateUI();
+      statusEl.textContent = corners.length + ' Ecke(n). Weiter antippen, dann „Fläche fertig“.';
+    }
+  });
+  session.addEventListener('end', () => { hud.classList.remove('on'); session = null; hitSource = null; glBinding = null; camFb = null; msg.textContent = 'AR beendet. Zum echten Test: Seite neu laden und wieder starten.'; });
+  updateUI();
+};
+hud.addEventListener('beforexrselect', e => { if (e.target.closest('button')) e.preventDefault(); });
+
+$('undo').onclick = () => { corners.pop(); cornerGroup.clear(); corners.forEach(c => dot(c, 0xff6b5a)); drawOutline(); updateUI(); };
+$('done').onclick = () => {
+  if (corners.length < 3) return;
+  phase = 'ready'; drawOutline(); updateUI();
+  statusEl.textContent = 'Fläche fertig. Jetzt „Fotos speichern“.';
+};
+$('exit').onclick = () => { if (session) session.end(); else location.reload(); };
+
+// ---------- Fotos speichern ----------
+$('savePh').onclick = () => {
+  newPhotos = []; phase = 'psave'; renderThumbs(); updateUI();
+  statusEl.textContent = 'Ring auf eine markante Stelle am Boden richten (ca. 1 m entfernt), dann „Foto aufnehmen“ oder auf den Bildschirm tippen. 2–3 Stellen, weit auseinander.';
+  if (sim) simAimSave(0);
+};
+$('shot').onclick = () => { wantShot = true; };
+$('cancel').onclick = () => { phase = corners.length >= 3 ? 'ready' : (corners.length ? 'corners' : 'search'); newPhotos = []; found = []; renderThumbs(); updateUI(); statusEl.textContent = 'Abgebrochen.'; };
+
+async function takeShot(frame){
+  wantShot = false;
+  if (!hitOk && !sim) { statusEl.textContent = 'Kein Boden unter dem Ring. Etwas schwenken.'; return; }
+  if (newPhotos.length >= 3) { statusEl.textContent = 'Schon 3 Fotos. Jetzt „Speichern“.'; return; }
+  const g = grab(frame); if (!g) return;
+  const c = sim ? simTarget : {x: hitPos.x, z: hitPos.z};
+  busy = true; statusEl.textContent = 'Foto wird ausgewertet …';
+  const r = await job({mode: 'save', ...g, floorY, rect: {cx: c.x, cz: c.z, half: SAVE_HALF, mpp: MPP}});
+  busy = false;
+  if (r.error) { statusEl.textContent = 'Fehler bei der Auswertung: ' + r.error; return; }
+  if (r.n < MIN_FEAT) { statusEl.textContent = 'Zu wenig Muster an dieser Stelle (' + r.n + ' Merkmale). Bitte eine Stelle mit mehr Struktur wählen oder näher ran.'; return; }
+  newPhotos.push({pts: r.pts, desc: r.desc, n: r.n, thumb: thumbOf(r.gray, r.N), cx: c.x, cz: c.z});
+  renderThumbs(); updateUI(); buzz(60);
+  const d = newPhotos.length > 1 ? Math.min(...newPhotos.slice(0, -1).map(p => Math.hypot(p.cx - c.x, p.cz - c.z))) : 0;
+  statusEl.textContent = 'Foto ' + newPhotos.length + ' gemerkt (' + r.n + ' Merkmale' + (newPhotos.length > 1 ? ', ' + d.toFixed(1).replace('.', ',') + ' m vom nächsten' : '') + '). '
+    + (newPhotos.length < 3 ? 'Noch eine Stelle weit weg davon, oder „Speichern“.' : 'Jetzt „Speichern“.');
+  if (sim) simAimSave(newPhotos.length);
+}
+function thumbOf(gray, N){
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = gray[i]; im.data[i * 4 + 3] = 255; }
+  ctx.putImageData(im, 0, 0);
+  const t = document.createElement('canvas'); t.width = t.height = 120; t.getContext('2d').drawImage(cv, 0, 0, 120, 120);
+  return t.toDataURL('image/jpeg', 0.7);
+}
+$('store').onclick = () => {
+  if (!newPhotos.length || corners.length < 3) return;
+  const o = newPhotos[0];                // Raumsystem: Ursprung = Mitte von Foto 1, Achsen wie in dieser AR-Sitzung
+  const room = {
+    v: 1, saved: Date.now(),
+    corners: corners.map(c => ({u: c.x - o.cx, v: c.z - o.cz})),
+    photos: newPhotos.map(p => {
+      const pts = new Float32Array(p.pts.length);
+      for (let i = 0; i < pts.length; i += 2) { pts[i] = p.pts[i] - o.cx; pts[i + 1] = p.pts[i + 1] - o.cz; }
+      return {u: p.cx - o.cx, v: p.cz - o.cz, n: p.n, pts: b64(new Uint8Array(pts.buffer)), desc: b64(p.desc), thumb: p.thumb};
+    })
+  };
+  if (sim) room.sim = {ox: o.cx, oz: o.cz, m: simWorld.matrixWorld.clone().invert().elements};
+  try { localStorage.setItem(ROOM_KEY, JSON.stringify(room)); }
+  catch(e) { statusEl.textContent = 'Speichern nicht möglich (privater Modus oder Speicher voll).'; return; }
+  const kb = Math.round(JSON.stringify(room).length / 1024);
+  phase = 'ready'; updateUI(); buzz(80);
+  statusEl.textContent = 'Raum mit ' + newPhotos.length + ' Foto(s) gespeichert (' + kb + ' KB). Zum Prüfen: AR beenden, Seite neu laden, neu starten, „Raum laden“.';
+};
+
+// ---------- Raum laden ----------
+let refs = null, room = null, scanCount = 0;
+$('loadPh').onclick = () => {
+  room = savedRoom(); if (!room) { statusEl.textContent = 'Noch kein Foto-Raum gespeichert.'; return; }
+  refs = room.photos.map(p => ({pts: new Float32Array(unb64(p.pts).buffer), desc: unb64(p.desc), n: p.n}));
+  found = room.photos.map(() => []); scanCount = 0;
+  phase = 'pload'; renderThumbs(); updateUI();
+  statusEl.textContent = 'Handy nacheinander auf die Stellen der Vorschaubilder richten (schräg nach unten, ca. 1 m entfernt).';
+  if (sim) simLoadStep = 0;
+};
+$('finish').onclick = () => finishLoad();
+
+async function scanLoad(frame){
+  const c = viewFloorPoint(); if (!c) { infoEl.textContent = 'Handy mehr auf den Boden richten.'; return; }
+  const g = grab(frame); if (!g) return;
+  busy = true; lastJob = now;
+  const r = await job({mode: 'load', ...g, floorY, rect: {cx: c.x, cz: c.z, half: LOAD_HALF, mpp: MPP}, refs});
+  busy = false; scanCount++;
+  if (phase !== 'pload') return;
+  if (r.error) { infoEl.textContent = 'Fehler: ' + r.error; return; }
+  if (!r.hits) { infoEl.textContent = 'Zu wenig Boden im Bild.'; return; }
+  let newly = false, added = false;
+  r.hits.forEach((h, k) => {
+    // Echter Treffer: genug zusammenpassende Merkmale, auch im Verhältnis zu allen Zuordnungen
+    // (zufällige Zuordnungen ergeben bei RANSAC sonst auch ein paar „passende“ Punkte)
+    if (h.inliers >= MIN_INL && h.inliers >= 0.3 * h.matches) {
+      if (!found[k].length) newly = true; added = true;
+      found[k].push(h); if (found[k].length > HITS_KEEP) { found[k].sort((a, b) => b.inliers - a.inliers); found[k].length = HITS_KEEP; }
+    }
+  });
+  infoEl.textContent = 'Bild ' + scanCount + ': ' + r.n + ' Merkmale, Treffer je Foto ' + r.hits.map(h => h.inliers + '/' + h.matches).join(' · ') + ', ' + Math.round(r.ms) + ' ms';
+  if (newly) buzz(50);
+  if (added) { renderThumbs(); updateUI(); }
+  if (found.every(f => f.length >= HITS_WANT)) finishLoad();
+}
+
+function fitAll(pairs){              // pairs: [{a:[u,v], b:[x,z]}]
+  const n = pairs.length; let au = 0, av = 0, bx = 0, bz = 0;
+  for (const p of pairs) { au += p.a[0]; av += p.a[1]; bx += p.b[0]; bz += p.b[1]; }
+  au /= n; av /= n; bx /= n; bz /= n; let sc = 0, sd = 0;
+  for (const p of pairs) { const a = p.a[0] - au, b = p.a[1] - av, c = p.b[0] - bx, d = p.b[1] - bz; sd += a * c + b * d; sc += a * d - b * c; }
+  const th = Math.atan2(sc, sd), [rx, rz] = rot(th, au, av);
+  return {th, tx: bx - rx, tz: bz - rz};
+}
+const apply = (T, u, v) => { const [x, z] = rot(T.th, u, v); return {x: T.tx + x, z: T.tz + z}; };
+
+function finishLoad(){
+  // Je Foto alle Merkmalspaare aus allen Treffer-Bildern sammeln
+  let hits = found.map((f, k) => {
+    if (!f.length) return null;
+    const pairs = [];
+    for (const h of f) for (let i = 0; i < h.pa.length; i += 2) pairs.push({a: [h.pa[i], h.pa[i + 1]], b: [h.pb[i], h.pb[i + 1]]});
+    return {k, pairs, T: fitAll(pairs), frames: f.length};
+  }).filter(Boolean);
+  if (!hits.length) return;
+  const all = hs => fitAll([].concat(...hs.map(h => h.pairs.slice(0, 150))));   // jedes Foto etwa gleich gewichtet
+  const dev = (T, h) => Math.max(...room.corners.map(c => { const a = apply(T, c.u, c.v), b = apply(h.T, c.u, c.v); return Math.hypot(a.x - b.x, a.z - b.z); }));
+  let T = all(hits), dropped = 0;
+  // Ab 3 Fotos: ein Foto, das deutlich anders liegt als die übrigen, weglassen (Fehltreffer)
+  if (hits.length >= 3) {
+    const worst = hits.reduce((w, h) => dev(T, h) > dev(T, w) ? h : w);
+    const rest = hits.filter(h => h !== worst), T2 = all(rest);
+    if (dev(T2, worst) > 0.15 && Math.max(...rest.map(h => dev(T2, h))) < 0.1) { hits = rest; T = T2; dropped = 1; found[worst.k] = []; }
+  }
+  const pairs = [].concat(...hits.map(h => h.pairs));
+  // Wie gut passen die Fotos untereinander? Abweichung der Raumecken je Foto gegenüber dem Gesamtergebnis
+  const spread = hits.length > 1 ? Math.max(...hits.map(h => dev(T, h))) : 0;
+  phase = 'ready'; clearRoom();
+  corners = room.corners.map(c => apply(T, c.u, c.v));
+  corners.forEach(c => dot(c, 0xff6b5a)); drawOutline();
+  room.photos.forEach((p, k) => {                        // Lage der Foto-Ausschnitte als Quadrate
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => apply(T, p.u + a * SAVE_HALF, p.v + b * SAVE_HALF));
+    squareGroup.add(line(q, ok(k) ? 0x3ee6a0 : 0x667799));
+  });
+  updateUI(); buzz(80);
+  let txt = 'Raum geladen mit ' + hits.length + ' von ' + room.photos.length + ' Fotos (' + pairs.length + ' Merkmalspaare).';
+  if (dropped) txt += ' Ein Foto passte nicht zu den anderen und wurde weggelassen.';
+  if (hits.length > 1) txt += ' Die Fotos weichen an den Ecken bis zu ' + Math.round(spread * 100) + ' cm voneinander ab.';
+  else txt += ' Mit 2–3 erkannten Fotos wird es genauer.';
+  if (sim) txt += ' ' + simTruth(T);
+  statusEl.textContent = txt;
+  lastResult = {fotos: hits.length, paare: pairs.length, spreadCm: +(spread * 100).toFixed(1), fehlerCm: simErr};
+}
+let lastResult = null, simErr = null;
+
+function renderThumbs(){
+  const list = phase === 'pload' && room ? room.photos.map((p, k) => ({src: p.thumb, ok: ok(k), n: found[k] ? found[k].length : 0}))
+             : phase === 'psave' ? newPhotos.map(p => ({src: p.thumb, ok: true})) : [];
+  $('thumbs').innerHTML = list.map((t, k) => '<div class="th' + (t.ok ? ' ok' : '') + '"><img src="' + t.src + '" alt=""><b>' + (k + 1) + (t.ok ? ' ✓' + (t.n > 1 ? t.n : '') : '') + '</b></div>').join('');
+}
+function buzz(ms){ if (navigator.vibrate) navigator.vibrate(ms); }
+
+// ---------- Kamerabild holen ----------
+const camPos = new THREE.Vector3(), camDir = new THREE.Vector3();
+function viewFloorPoint(){
+  if (floorY === null) return null;
+  const cam = sim ? camera : renderer.xr.getCamera();
+  cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
+  if (camDir.y > -0.2) return null;
+  const s = (floorY - camPos.y) / camDir.y; if (s <= 0 || s > 3) return null;
+  return {x: camPos.x + camDir.x * s, z: camPos.z + camDir.z * s};
+}
+function grab(frame){
+  return sim ? grabSim() : grabXR(frame);
+}
+// Wie im Spiel: Kamerabild aus WebXR (camera-access) in einen Puffer lesen; Auswertung danach im Worker
+function grabXR(frame){
+  if (!camAccess) { statusEl.textContent = 'Kamerabild nicht verfügbar (camera-access).'; return null; }
+  const gl = renderer.getContext(), prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  try {
+    const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+    const view = pose && pose.views[0]; if (!view || !view.camera) return null;
+    if (!glBinding) glBinding = new XRWebGLBinding(session, gl);
+    const tex = glBinding.getCameraImage(view.camera); if (!tex) return null;
+    const w = view.camera.width, h = view.camera.height;
+    if (!camFb) camFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, camFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Kamerabild nicht lesbar');
+    const img = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    return {img, w, h, proj: Float64Array.from(view.projectionMatrix), world: Float64Array.from(view.transform.matrix)};
+  } catch(e) { console.error(e); statusEl.textContent = 'Kamerabild nicht lesbar: ' + e.message; return null; }
+  finally { gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb); }
+}
+
+// ---------- AR-Schleife ----------
+const q = new THREE.Quaternion(), up = new THREE.Vector3();
+renderer.setAnimationLoop((t, frame) => {
+  now = t;
+  if (frame) {
+    const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+    const lost = !pose || pose.emulatedPosition;
+    if (!lost) lostSince = 0; else if (!lostSince) lostSince = now;
+    $('warn').classList.toggle('hide', !lost || now - lostSince < 800);
+  }
+  if (frame && hitSource) {
+    hitOk = false;
+    for (const h of frame.getHitTestResults(hitSource)) {
+      const p = h.getPose(renderer.xr.getReferenceSpace()); if (!p) continue;
+      const o = p.transform.orientation; q.set(o.x, o.y, o.z, o.w); up.set(0, 1, 0).applyQuaternion(q);
+      if (up.y < 0.85) continue;
+      const pp = p.transform.position;
+      if (floorY !== null && Math.abs(pp.y - floorY) > 0.15) continue;
+      hitPos.set(pp.x, floorY ?? pp.y, pp.z); hitOk = true; break;
+    }
+    reticle.visible = hitOk && phase !== 'pload'; if (hitOk) reticle.position.copy(hitPos);
+    if (hitOk && floorY === null && (phase === 'pload' || phase === 'search')) { if (phase === 'pload') floorY = hitPos.y; }
+    if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen (oder gleich „Raum laden“).';
+    if (phase === 'psave' && wantShot && !busy) takeShot(frame);
+    if (phase === 'pload' && !busy && now - lastJob > 250) {
+      if (floorY === null) infoEl.textContent = 'Erst Boden suchen: Handy schwenken.'; else scanLoad(frame);
+    }
+  }
+  if (sim) simLoop();
+  renderer.render(scene, camera);
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// ---------- Simulation ohne AR ----------
+// Ein Parkettboden mit Teppich. „Neuer AR-Start“ verschiebt und dreht den ganzen Boden zufällig
+// (so wie eine neue AR-Sitzung ein neues Koordinatensystem hat). Beim Laden schaut die Kamera
+// aus anderen Richtungen, Höhen und Abständen auf die Stellen und das Licht ist anders.
+const simWorld = new THREE.Group(); scene.add(simWorld);
+let simMat = null, simTarget = null, simLoadStep = 0, simTick = 0;
+const SIM_CORNERS = [{x: -1.8, z: -2.3}, {x: 1.9, z: -2.2}, {x: 1.8, z: 1.7}, {x: -0.4, z: 1.8}, {x: -1.8, z: 0.6}];
+const SIM_SPOTS = [[-0.9, -1.4], [1.1, -0.5], [0.0, 1.0]];
+const capCam = new THREE.PerspectiveCamera(62, 16 / 9, 0.05, 20);
+let capRT = new THREE.WebGLRenderTarget(1280, 720);
+
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function floorTexture(seed = 7){
+  const S = 2048, M = 6, px = S / M, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), r = rng(seed);
+  const pw = 0.14 * px;
+  for (let x = 0; x < S; x += pw) {                       // Dielen mit Maserung und Fugen
+    let y = -r() * 1.2 * px;
+    while (y < S) {
+      const len = (0.6 + r() * 0.9) * px, l = 38 + r() * 14;
+      g.fillStyle = 'hsl(' + (28 + r() * 8) + ',' + (45 + r() * 15) + '%,' + l + '%)'; g.fillRect(x, y, pw, len);
+      for (let k = 0; k < 14; k++) {
+        g.strokeStyle = 'rgba(' + (r() < .5 ? '40,20,5' : '255,230,190') + ',' + (0.08 + r() * 0.2) + ')'; g.lineWidth = 0.5 + r() * 2;
+        g.beginPath(); let gx = x + r() * pw; g.moveTo(gx, y);
+        for (let s = 0; s <= 8; s++) { gx += (r() - .5) * 5; g.lineTo(Math.min(x + pw, Math.max(x, gx)), y + len * s / 8); } g.stroke();
+      }
+      if (r() < 0.35) { g.fillStyle = 'rgba(60,30,10,.5)'; g.beginPath(); g.ellipse(x + r() * pw, y + r() * len, 3 + r() * 6, 6 + r() * 12, 0, 0, 7); g.fill(); }
+      g.fillStyle = 'rgba(20,10,0,.7)'; g.fillRect(x, y, pw, 2); y += len;
+    }
+    g.fillStyle = 'rgba(20,10,0,.7)'; g.fillRect(x, 0, 2, S);
+  }
+  // Teppich mit Muster
+  const rx = 0.4 * px + S / 2, ry = 0.2 * px + S / 2, rw = 1.6 * px, rh = 1.1 * px;
+  g.fillStyle = '#7a2e3a'; g.fillRect(rx, ry, rw, rh);
+  g.strokeStyle = '#e8d6a8'; g.lineWidth = 10; g.strokeRect(rx + 25, ry + 25, rw - 50, rh - 50);
+  for (let k = 0; k < 60; k++) { g.fillStyle = ['#e8d6a8', '#1f3d5a', '#c9783c'][k % 3]; g.save(); g.translate(rx + 60 + r() * (rw - 120), ry + 60 + r() * (rh - 120)); g.rotate(r() * 3); g.fillRect(-8, -8, 10 + r() * 18, 10 + r() * 18); g.restore(); }
+  for (let k = 0; k < 400; k++) { g.fillStyle = 'rgba(' + (r() < .5 ? '0,0,0' : '255,255,255') + ',' + r() * .25 + ')'; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }  // Krümel
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function startSim(){
+  sim = true; floorY = 0;
+  $('intro').classList.add('hide'); hud.classList.add('on');
+  simMat = new THREE.MeshBasicMaterial({map: floorTexture()});
+  simWorld.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), simMat));
+  camera.position.set(0, 3.6, 2.6); camera.lookAt(0, 0, -0.3);
+  corners = SIM_CORNERS.map(c => ({...c})); corners.forEach(c => dot(c, 0xff6b5a));
+  phase = 'ready'; drawOutline(); updateUI();
+  statusEl.textContent = 'Simulation: Fläche ist abgesteckt. „Fotos speichern“, danach „Neuer AR-Start“, dann „Raum laden“.';
+}
+function simSpotWorld(k){ const v = new THREE.Vector3(SIM_SPOTS[k][0], 0, SIM_SPOTS[k][1]); simWorld.localToWorld(v); return v; }
+function aim(target, yaw, dist, height, look){
+  camera.position.set(target.x + Math.sin(yaw) * dist, height, target.z + Math.cos(yaw) * dist);
+  camera.lookAt(target.x + look.x, 0, target.z + look.z);
+}
+function simAimSave(k){
+  if (k >= SIM_SPOTS.length) { camera.position.set(0, 3.6, 2.6); camera.lookAt(0, 0, -0.3); return; }
+  const p = simSpotWorld(k); simTarget = {x: p.x, z: p.z};
+  aim(p, 0.3 + k * 1.1, 0.9, 1.25, {x: 0, z: 0});
+}
+function grabSim(){
+  const want = window.simStress && window.simStress.res;
+  if (want && capRT.width !== want[0]) { capRT.dispose(); capRT = new THREE.WebGLRenderTarget(want[0], want[1]); capCam.aspect = want[0] / want[1]; capCam.updateProjectionMatrix(); }
+  capCam.position.copy(camera.position); capCam.quaternion.copy(camera.quaternion); capCam.updateMatrixWorld();
+  overlay.visible = false; renderer.setRenderTarget(capRT); renderer.render(scene, capCam); renderer.setRenderTarget(null); overlay.visible = true;
+  const img = new Uint8Array(capRT.width * capRT.height * 4);
+  renderer.readRenderTargetPixels(capRT, 0, 0, capRT.width, capRT.height, img);
+  // Optional (Belastungstest): Lagefehler wie bei echtem Tracking und Bildrauschen
+  const st = window.simStress;
+  if (st) {
+    const r = () => (Math.random() - .5) * 2, a = st.angDeg * Math.PI / 180;
+    capCam.position.add(new THREE.Vector3(r(), r(), r()).multiplyScalar(st.pos));
+    capCam.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * a, r() * a, r() * a)));
+    capCam.updateMatrixWorld();
+    const cl = new Uint8ClampedArray(img.buffer);
+    for (let i = 0; i < cl.length; i += 4) { const n = r() * st.noise; cl[i] += n; cl[i + 1] += n; cl[i + 2] += n; }
+  }
+  return {img, w: capRT.width, h: capRT.height, proj: Float64Array.from(capCam.projectionMatrix.elements), world: Float64Array.from(capCam.matrixWorld.elements)};
+}
+let simTruthT = {th: 0, tx: 0, tz: 0};
+$('newSess').onclick = () => {
+  const r = Math.random;
+  simTruthT = {th: (r() - .5) * 2 * Math.PI, tx: (r() - .5) * 1.5, tz: (r() - .5) * 1.5};
+  simWorld.rotation.y = -simTruthT.th;                     // three.js dreht um y anders herum als rot()
+  simWorld.position.set(simTruthT.tx, 0, simTruthT.tz); simWorld.updateMatrixWorld();
+  simMat.color.setScalar(0.7 + r() * 0.3);                // anderes Licht
+  clearRoom(); phase = 'search'; updateUI();
+  camera.position.set(simTruthT.tx, 3.6, simTruthT.tz + 2.6); camera.lookAt(simTruthT.tx, 0, simTruthT.tz - 0.3);
+  statusEl.textContent = 'Neuer AR-Start simuliert: Boden liegt jetzt anders im Koordinatensystem, Fläche vergessen. Jetzt „Raum laden“.';
+};
+// Wahrheit: wo die abgesteckten Ecken jetzt wirklich liegen (nur in der Simulation bekannt)
+function simTruth(T){
+  if (!room.sim) return '';
+  const toLocal = new THREE.Matrix4().fromArray(room.sim.m);   // Welt beim Speichern -> Boden
+  let err = 0; const truth = [];
+  for (const c of room.corners) {
+    const v = new THREE.Vector3(c.u + room.sim.ox, 0, c.v + room.sim.oz).applyMatrix4(toLocal); simWorld.localToWorld(v);
+    truth.push({x: v.x, z: v.z});
+    const a = apply(T, c.u, c.v); err = Math.max(err, Math.hypot(a.x - v.x, a.z - v.z));
+  }
+  if (truthLine) overlay.remove(truthLine);
+  truthLine = line(truth, 0x3ee6a0);
+  simErr = +(err * 100).toFixed(1);
+  camera.position.set(simWorld.position.x, 4.2, simWorld.position.z + 2.8); camera.lookAt(simWorld.position.x, 0, simWorld.position.z - 0.2);
+  return 'Simulation: echter Fehler an den Ecken max. ' + simErr.toString().replace('.', ',') + ' cm (grüne Linie = Wahrheit, weiß = geladen).';
+}
+// Beim Laden: Kamera schaut der Reihe nach auf die Stellen, jedes Mal aus anderem Winkel
+function simLoop(){
+  if (phase === 'psave' && wantShot && !busy) takeShot(null);
+  if (phase !== 'pload') return;
+  if (busy || now - lastJob < 250) return;
+  if (++simTick % 2 === 0) {
+    const k = simLoadStep++ % SIM_SPOTS.length, r = Math.random;
+    aim(simSpotWorld(k), r() * 2 * Math.PI, 0.6 + r() * 0.7, 0.9 + r() * 0.6, {x: (r() - .5) * 0.4, z: (r() - .5) * 0.4});
+    renderer.render(scene, camera);
+  }
+  scanLoad(null);
+}
+$('test').onclick = startSim;
+
+// Selbsttest: alles automatisch, Ergebnis in der Statuszeile und in der Konsole
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function selfTest(){
+  startSim();
+  while (!cvReady) await sleep(200);
+  $('savePh').onclick();
+  for (let k = 0; k < 3; k++) {
+    const n = newPhotos.length; wantShot = true;
+    for (let i = 0; i < 150 && newPhotos.length === n && (wantShot || busy); i++) await sleep(100);
+    await sleep(100);
+    console.log('Foto ' + (k + 1) + ': ' + statusEl.textContent);
+  }
+  $('store').onclick();
+  $('newSess').onclick();
+  $('loadPh').onclick();
+  for (let i = 0; i < 300 && phase === 'pload'; i++) await sleep(100);
+  if (phase === 'pload') finishLoad();
+  console.log('SELBSTTEST ' + JSON.stringify(lastResult));
+  return lastResult;
+}
+$('selftest').onclick = selfTest;
+window.selfTest = selfTest;
+window.simOtherFloor = () => { simMat.map = floorTexture(99); simMat.needsUpdate = true; };   // nur für den Fehltreffer-Test
+</script>
+<script>
+setTimeout(() => { const b = document.getElementById('start'); if (b && b.textContent.startsWith('Prüfe')) document.getElementById('msg').textContent = 'Die Seite konnte nicht vollständig laden. Internet prüfen und neu laden.'; }, 12000);
+</script>
+</body>
+</html>
