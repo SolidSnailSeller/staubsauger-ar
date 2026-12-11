@@ -1,0 +1,73 @@
+# Baut den Unity-Raumtest (Ordner unity-test/) als Android-APK in der Cloud.
+# Braucht drei Repository-Secrets: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD
+# (siehe unity-test/ANLEITUNG.md, Weg B). Ohne Secrets wird der Lauf übersprungen.
+name: Unity-Raumtest APK bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-o5y7kf]
+    paths:
+      - 'unity-test/**'
+      - '.github/workflows/unity-raumtest.yml'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Unity-Lizenz vorhanden?
+        id: lizenz
+        env:
+          L: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$L" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secret UNITY_LICENSE fehlt - Build übersprungen. Siehe unity-test/ANLEITUNG.md (Weg B)."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Platz auf dem Runner schaffen (Unity-Android-Image ist groß)
+        if: steps.lizenz.outputs.ok == 'true'
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+
+      - uses: actions/checkout@v4
+        if: steps.lizenz.outputs.ok == 'true'
+
+      - uses: actions/cache@v4
+        if: steps.lizenz.outputs.ok == 'true'
+        with:
+          path: unity-test/Library
+          key: Library-Android-${{ hashFiles('unity-test/Packages/manifest.json', 'unity-test/ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-Android-
+
+      - name: APK bauen
+        if: steps.lizenz.outputs.ok == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity-test
+          targetPlatform: Android
+          buildName: SaugArRaumtest
+          buildMethod: ProjektSetup.CloudBuild
+          manualExit: true
+          androidExportType: androidPackage
+
+      - name: APK zum Herunterladen bereitstellen
+        if: steps.lizenz.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SaugArRaumtest-APK
+          path: build/Android/*.apk
+          if-no-files-found: error
+          retention-days: 14
