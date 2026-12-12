@@ -41,52 +41,29 @@ button.sec{background:#26364f;color:var(--ink)}
   <h1>Spielwerte</h1>
   <p class="lead">Regler verschieben, die Werte werden sofort im Handy gespeichert. Sie gelten ab dem nächsten Start des Spiels. Ein gelber Punkt heißt: anders als der Standard.</p>
 
-  <h2>Figuren</h2>
+  <h2>Anzeige</h2>
   <div class="card" id="g-fig"></div>
 
-  <h2>Erfahrung</h2>
+  <h2>Saugen</h2>
   <div class="card" id="g-xp"></div>
-
-  <h2>Monster</h2>
-  <div class="card" id="g-mon"></div>
-
-  <h2>Was das bedeutet</h2>
-  <div class="card" style="padding:12px 16px">
-    <table id="summary"></table>
-    <div class="note">Ohne Monster-Bonus. Jedes besiegte Monster bringt zusätzlich seinen Bonus.</div>
-  </div>
   <div id="saved"></div>
   <textarea id="copyText" readonly style="display:none;width:100%;height:120px;margin-top:10px;background:#17243a;color:#eef3fb;border:1px solid #26364f;border-radius:12px;padding:10px;font:14px/1.4 ui-monospace,monospace"></textarea>
 </main>
 <div class="bar"><div><button class="sec" id="reset">Zurücksetzen</button><button class="sec" id="copy">Werte kopieren</button><a class="btn" href="index.html">Zum Spiel</a></div></div>
 
 <script type="module">
-import {DEFAULTS, RANGES, loadSettings, saveSettings, monsterLevels, monsterHeights} from './settings.js';
+import {DEFAULTS, RANGES, loadSettings, saveSettings} from './settings.js';
 const S = loadSettings();
 const P = [
-  {g:'fig', k:'monScale', label:'Größe der Monster', min:30, max:300, step:10, fmt:v => v + ' %', note:() => {
-    const h = monsterHeights(S); return 'Normale ' + Math.round(h[0]*100) + (h.length > 2 ? '–' + Math.round(h[h.length-2]*100) : '') + ' cm, Boss ' + Math.round(h.at(-1)*100) + ' cm hoch'; }},
   {g:'fig', k:'heroScale', label:'Größe des Helden', min:30, max:300, step:10, fmt:v => v + ' %', note:() => Math.round(11 * S.heroScale / 100) + ' cm hoch'},
-  {g:'fig', k:'labelScale', label:'Größe der Level-Schilder', min:50, max:300, step:10, fmt:v => v + ' %', note:() => Math.round(12 * S.labelScale / 100) + ' cm breit'},
-  {g:'xp', k:'xpFirst', label:'Verteilung der Erfahrung', min:0, max:100, step:5, fmt:v => v + ' / ' + (100 - v), split:true,
-    note:() => 'Erstes Saugen einer Stelle bringt ' + S.xpFirst + ' %, zweites Drüberfahren ' + (100 - S.xpFirst) + ' % der Erfahrung.'},
-  {g:'xp', k:'levelsPerRoom', label:'Level-Geschwindigkeit', min:3, max:40, step:1, fmt:v => v + ' Level',
-    note:() => 'So viele Level bringt ein Raum, der komplett und überall zweimal gesaugt ist. Mehr = schneller leveln.'},
   {g:'xp', k:'passGap', label:'Pause bis „zweites Mal“ zählt', min:300, max:3000, step:100, fmt:v => (v/1000).toFixed(1).replace('.', ',') + ' s',
     note:() => 'So lange muss die Düse weg sein, bevor erneutes Drüberfahren als zweiter Durchgang zählt.'},
   {g:'xp', k:'cellCm', label:'Feinheit des Bodenrasters', min:1, max:5, step:0.5, fmt:v => String(v).replace('.', ',') + ' cm',
     note:() => 'Kantenlänge eines Bodenkästchens. Kleiner = feiner, braucht aber mehr Rechenleistung.'},
   {g:'fig', k:'uiHide', label:'Bedienung automatisch ausblenden', min:0, max:30, step:1, fmt:v => v ? 'nach ' + v + ' s' : 'nie',
-    note:() => 'Knöpfe und Hinweistext verschwinden, wenn du so lange nichts antippst. Fortschritt und Level bleiben. Antippen holt sie zurück. Warnungen und der Pfeil bleiben.'},
+    note:() => 'Knöpfe und Hinweistext verschwinden, wenn du so lange nichts antippst. Der Fortschritt bleibt. Antippen holt sie zurück. Warnungen bleiben.'},
   {g:'fig', k:'walkTol', label:'Glättung beim Wände-Ablaufen', min:2, max:15, step:1, fmt:v => v + ' cm',
     note:() => 'So weit darf die aufgenommene Spur von einer geraden Wand abweichen. Mehr = weniger, geradere Ecken.'},
-  {g:'mon', k:'sinkS', label:'Besiegte Monster versinken', min:1, max:60, step:1, fmt:v => 'nach ' + v + ' s',
-    note:() => 'So lange liegt ein besiegtes Skelett am Boden, dann versinkt es samt Sockel im Boden.'},
-  {g:'mon', k:'nextS', label:'Nächstes Monster erscheint', min:1, max:30, step:1, fmt:v => 'nach ' + v + ' s',
-    note:() => 'Die Monster kommen nacheinander. So lange nach einem Sieg dauert es, bis das nächste irgendwo im Raum auftaucht.'},
-  {g:'mon', k:'monCount', label:'Anzahl Monster', min:1, max:10, step:1, fmt:v => v, mons:true, note:() => 'Sie erscheinen nacheinander, das letzte ist immer der Boss.'},
-  {g:'mon', k:'bossLevel', label:'Level des Bosses', min:2, max:40, step:1, fmt:v => 'Lv ' + v, note:() => 'Die anderen Monster verteilen sich von Lv 2 bis etwa zur Hälfte davon.'},
-  {g:'mon', k:'killBonus', label:'Bonus pro besiegtem Monster', min:0, max:5, step:1, fmt:v => '+' + v + ' Level', note:() => ''},
 ];
 
 for (const p of P) {
@@ -106,20 +83,7 @@ function render(saved){
   for (const p of P) {
     const v = p.row.querySelector('.val'); v.textContent = p.fmt(S[p.k]); v.classList.toggle('changed', S[p.k] !== DEFAULTS[p.k]);
     p.row.querySelector('.note').textContent = p.note();
-    if (p.split) { const [a, b] = p.row.querySelectorAll('.split i'); a.style.width = S.xpFirst + '%'; b.style.width = (100 - S.xpFirst) + '%'; }
-    if (p.mons) p.row.querySelector('.mons').innerHTML = monsterLevels(S).map((l, i, all) => `<span class="mon${i === all.length - 1 ? ' boss' : ''}">${i === all.length - 1 ? 'Boss ' : 'Lv '}${l}</span>`).join('');
   }
-  const lv = pts => 1 + Math.floor(pts / (100 / S.levelsPerRoom) + 1e-9);
-  const rows = [
-    ['Halber Raum einmal gesaugt', lv(50 * S.xpFirst / 100)],
-    ['Ganzer Raum einmal gesaugt', lv(S.xpFirst)],
-    ['Ganzer Raum, halb gründlich', lv(S.xpFirst + (100 - S.xpFirst) / 2)],
-    ['Ganzer Raum, überall 2× gesaugt', lv(100)],
-    ['Höchstes Level mit allen Monster-Boni', lv(100) + S.killBonus * Math.max(0, Math.round(S.monCount))],
-  ];
-  const boss = monsterLevels(S).at(-1), others = Math.max(0, Math.round(S.monCount) - 1) * S.killBonus;
-  rows.push(['Boss schaffbar?', lv(100) + others >= boss ? 'ja' : 'nein, zu stark']);
-  document.getElementById('summary').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${typeof r[1] === 'number' ? 'Level ' + r[1] : r[1]}</td></tr>`).join('');
   if (saved) { const el = document.getElementById('saved'); el.textContent = saved === 'ok' ? 'Gespeichert' : 'Speichern nicht möglich (privater Modus?). Werte gelten nur hier.'; clearTimeout(render.t); render.t = setTimeout(() => el.textContent = '', 1200); }
 }
 document.getElementById('reset').onclick = () => {

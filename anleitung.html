@@ -24,7 +24,7 @@ nav a{background:#26364f;color:var(--ink);text-decoration:none;padding:8px 12px;
 </head>
 <body>
 <main>
-  <div class="top"><img src="assets/held.webp" alt=""><div><h1>Saug-AR Anleitung</h1><p style="margin:0">Der Prototyp in kurz: Boden abstecken, saugen, leveln, Skelette besiegen.</p></div></div>
+  <div class="top"><img src="assets/held.webp" alt=""><div><h1>Saug-AR Anleitung</h1><p style="margin:0">Der Prototyp in kurz: Raum ablaufen, saugen, die Fläche färbt sich. Monster kommen später wieder dazu.</p></div></div>
   <nav><a href="index.html">Zum Spiel</a><a href="marker.html">Marker drucken</a><a href="einstellungen.html">Spielwerte</a></nav>
 
   <h2>Was du brauchst</h2>
@@ -41,23 +41,18 @@ nav a{background:#26364f;color:var(--ink);text-decoration:none;padding:8px 12px;
     <p>Passt der Ring nicht zur Düse: Mit „Punkt: Blickrichtung“ zählt die Stelle, auf die die Kamera zeigt. Mit „Punkt: unter dem Handy“ zählt die Stelle senkrecht darunter. Mit „Düse“ stellst du die Breite ein (20, 30 oder 40 cm).</p>
   </div>
 
-  <h2>Dungeon oder Training</h2>
-  <p>Auf der Startseite wählst du mit dem Schalter die Spielart. <b>Dungeon:</b> Du fährst erst die Ränder ab, zurück am Start betrittst du den Dungeon. Dort erscheinen nacheinander Monster bis zum Boss. Ist der Boss besiegt, ist der Dungeon abgeschlossen, und als Belohnung wartet noch eine Schatztruhe. <b>Training:</b> keine Monster. Es zählt, gleichmäßig zu saugen. Oben rechts auf dem Display ist derselbe Schalter, damit wechselst du jederzeit im laufenden Spiel, auch wenn die Knöpfe ausgeblendet sind. Raum und gesaugte Fläche bleiben dabei erhalten. Im Training pausiert der Dungeon: Monster, Fortschritt bis zum Boss und dein Level bleiben stehen (Saugen im Training bringt kein Level) und laufen beim Zurückschalten weiter. „Neu saugen“ setzt aber alles zurück, auch den Dungeon.</p>
-
   <h2>Ablauf</h2>
   <ol>
     <li><b>AR starten</b> und die Kamera erlauben. Die graue Chrome-Meldung unten verschwindet nach ein paar Sekunden, so lange stehen die Knöpfe weiter oben.</li>
     <li><b>Boden finden:</b> Handy langsam schwenken, bis ein weißer Ring auf dem Boden liegt.</li>
     <li><b>Ränder abfahren</b> (startet von selbst): mit dem grünen Ring, also der Düse, langsam einmal an allen Wänden entlangfahren. Die gelbe Linie ist deine Spur. Zurück im gelben Startkreis ist der Raum fertig, und es geht sofort los. Ecken, in die die Düse nicht ganz hineinkommt, werden automatisch spitz ergänzt. Möbel an der Wand einfach mit umfahren oder davor entlang. Mit „Ablaufen fertig“ kannst du vorher aufhören, dann zeigt eine grüne Linie die erkannten Ecken: „Ecken übernehmen“, „Glättung“ ändern oder „Nochmal“.
-      <br>Andere Wege: <b>Ecken antippen</b> (Ring auf jede Raumecke setzen und tippen, dann „Fläche fertig“) oder <b>Raum laden</b> (ausgelegte Marker anschauen, dann „Fertig“). Im Training gibt es zusätzlich <b>Ohne Raum saugen</b>: einmal tippen, lossaugen, die Fläche entsteht beim Saugen und wird in m² gezählt (das frühere „Freie Spiel“).
+      <br>Andere Wege: <b>Ecken antippen</b> (Ring auf jede Raumecke setzen und tippen, dann „Fläche fertig“) oder <b>Raum laden</b> (ausgelegte Marker anschauen, dann „Fertig“). Außerdem gibt es <b>Ohne Raum saugen</b>: einmal tippen, lossaugen, die Fläche entsteht beim Saugen und wird in m² gezählt (das frühere „Freie Spiel“).
     </li>
-    <li><b>Saugen:</b> Der Ritter fährt im Ring mit. Einmal gesaugt wird hellgrün, zweimal dunkelgrün (gründlich). Im Dungeon bringt beides Erfahrung, das Level steigt.</li>
-    <li><b>Dungeon, kämpfen:</b> Skelette erscheinen nacheinander mit einem Level-Schild. Grün heißt, du bist stark genug: einfach mit dem Ring drüberfahren. Rot heißt: erst weitersaugen. Der Pfeil zeigt zum nächsten Ziel. Ist der Boss besiegt, erscheint „Dungeon abgeschlossen“ mit Zeit, Fläche und Level, danach noch eine Schatztruhe. „Neuer Dungeon“ startet von vorn im selben Raum.</li>
-    <li><b>Training, gleichmäßig saugen:</b> Ziel ist jede Stelle zwei- bis dreimal (dunkelgrün). Ab viermal wird sie gelb (zu oft). Oben steht, wie viel Prozent des Raums gleichmäßig gesaugt sind. „Auswertung“ zeigt Zeit, Fläche, gleichmäßig, zu oft und was noch offen ist.</li>
+    <li><b>Saugen:</b> Der Ritter steht in der Mitte des Rings und fährt mit. Einmal gesaugt wird hellgrün, zwei- bis dreimal dunkelgrün (gründlich), ab viermal gelb (zu oft). Oben stehen Prozent und m², dazu wie viel gleichmäßig (2–3×) und zu oft gesaugt ist. „Neu saugen“ fängt im selben Raum von vorn an.</li>
   </ol>
 
   <h2>Bedienung blendet sich aus</h2>
-  <p>Tippst du einige Sekunden nichts an, verschwinden die Knöpfe und der Hinweistext, damit du freie Sicht hast. Fortschritt und Level oben bleiben stehen. Einmal auf den Bildschirm tippen holt sie zurück (dieses Tippen setzt keine Ecke). Warnungen, Pfeil und Einblendungen bleiben sichtbar. Beim Wände-Ablaufen und bei der Marker-Suche bleibt alles stehen. Die Zeit stellst du in den Spielwerten ein, 0 schaltet es ab.</p>
+  <p>Tippst du einige Sekunden nichts an, verschwinden die Knöpfe und der Hinweistext, damit du freie Sicht hast. Der Fortschritt oben bleibt stehen. Einmal auf den Bildschirm tippen holt sie zurück (dieses Tippen setzt keine Ecke). Warnungen und Einblendungen bleiben sichtbar. Beim Wände-Ablaufen und bei der Marker-Suche bleibt alles stehen. Die Zeit stellst du in den Spielwerten ein, 0 schaltet es ab.</p>
 
   <h2>Raum mit Markern merken</h2>
   <ol>
@@ -68,7 +63,7 @@ nav a{background:#26364f;color:var(--ink);text-decoration:none;padding:8px 12px;
   </ol>
 
   <h2>Spielwerte</h2>
-  <p>Unter <a href="einstellungen.html">Spielwerte</a> stellst du Größen, Erfahrung, Level-Tempo, Monster und die Rasterfeinheit ein. Sie gelten ab dem nächsten Start. Mit „Werte kopieren“ kannst du sie in den Chat schicken.</p>
+  <p>Unter <a href="einstellungen.html">Spielwerte</a> stellst du Heldengröße, Rasterfeinheit, Glättung beim Ablaufen und das Ausblenden ein. Sie gelten ab dem nächsten Start. Mit „Werte kopieren“ kannst du sie in den Chat schicken.</p>
 
   <h2>Bekannte Grenzen</h2>
   <div class="card warn">
@@ -77,7 +72,7 @@ nav a{background:#26364f;color:var(--ink);text-decoration:none;padding:8px 12px;
       <li><b>Tracking</b> kann bei schnellen Bewegungen, wenig Licht oder verdeckter Kamera kurz verloren gehen. Dann erscheint ein roter Hinweis. Langsam weiterbewegen, meist fängt es sich.</li>
       <li>Über längere Zeit kann die Lage leicht wandern (Drift). Dann den Raum neu laden.</li>
       <li>Der Saugpunkt ist eine Schätzung aus der Kamerarichtung, nicht die echte Düse.</li>
-      <li>Spielstand (Level, besiegte Monster) wird nicht gespeichert. Nur Raum und Spielwerte bleiben im Handy.</li>
+      <li>Die gesaugte Fläche wird nicht gespeichert. Nur Raum und Spielwerte bleiben im Handy.</li>
       <li>Sehr große Flächen mit 1-cm-Raster werden abgelehnt. Dann in den Spielwerten ein gröberes Raster wählen.</li>
       <li>Die Seite ist öffentlich auf GitHub Pages. Wer die Adresse kennt oder dein GitHub-Profil ansieht, kommt drauf.</li>
     </ul>
