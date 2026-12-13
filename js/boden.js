@@ -5,6 +5,7 @@ import {m2} from './geometrie.js';
 import {startWalk, walkHide} from './ablaufen.js';
 import {updateUI} from './bedienung.js';
 import {rec} from './aufnahme.js';
+import {roundReset} from './karte.js';
 $('undo').onclick = () => {
   if (!S.corners.length) return;
   S.corners.pop(); cornerGroup.remove(cornerGroup.children.at(-1));
@@ -115,6 +116,7 @@ $('brush').onclick = () => {
   nozzle.scale.setScalar(S.brushR / 0.15);
 };
 $('clear').onclick = () => {
+  roundReset();
   if (S.free) { freeClear(); updatePct(); return; }
   if (!S.grid) return;
   S.grid.painted.fill(0); S.grid.passes.fill(0); S.grid.seen.fill(-1e9); S.grid.done = 0; S.grid.thor = 0; S.grid.even = 0; S.grid.over = 0;
@@ -122,6 +124,7 @@ $('clear').onclick = () => {
   S.grid.ctx.putImageData(S.grid.img, 0, 0); S.grid.tex.needsUpdate = true; updatePct();
 };
 function resetRoom(){
+  roundReset();
   if (S.grid) { scene.remove(S.grid.mesh); S.grid.mesh.geometry.dispose(); S.grid.tex.dispose(); S.grid = null; }
   if (S.free) { freeClear(); S.free = null; }
   S.corners = []; cornerGroup.clear(); S.floorY = S.testMode ? 0 : null; drawOutline(); walkHide();

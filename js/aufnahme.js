@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {$, CFG, S, hud, msg, statusEl} from './zustand.js';
+import {$, ACTIONS, CFG, S, hud, msg, statusEl} from './zustand.js';
 import {camera, cornerGroup, drawOutline, nozzle} from './szene.js';
 import {resetRoom} from './boden.js';
 import {updateUI} from './bedienung.js';
@@ -17,7 +17,7 @@ function recBegin(){
   $('recDot').classList.remove('hide'); $('recHud').classList.remove('hide');
 }
 // Ereignisse von echten Fingertipps auf Knöpfe
-hud.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'exit' && b.id !== 'recHud') rec('b', S.now, b.id); }, true);
+hud.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !['exit', 'recHud', 'pauseBtn', 'viewMap', 'mapMenu'].includes(b.id)) rec('b', S.now, b.id); }, true);
 // Eine Aufnahme muss beim frischen Spiel beginnen, sonst lässt sie sich nicht abspielen:
 // ist schon ein Raum oder eine Fläche da, Seite neu laden und die Aufnahme gleich einschalten.
 $('recOn').onchange = e => {
@@ -73,7 +73,7 @@ function replayEvent(ev){
   if (type === 'h') onHit(t, ev.length > 2, ev[2], ev[3], ev[4]);
   else if (type === 'n') onNozzle(t, ev.length > 2, ev[2], ev[3]);
   else if (type === 's') selectAction();
-  else if (type === 'b') { const b = $(ev[2]); if (b && b.onclick) b.onclick(); }
+  else if (type === 'b') { const b = $(ev[2]); if (ACTIONS[ev[2]]) ACTIONS[ev[2]](); else if (b && b.onclick) b.onclick(); }
   else if (type === 'a') arBegin();
   else if (type === 't') testBegin();
   else if (type === 'm') { if (S.phase === 'marker') { S.markerMode = null; S.phase = 'clean'; updateUI(); } }

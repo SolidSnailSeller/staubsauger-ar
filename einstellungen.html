@@ -64,6 +64,8 @@ const P = [
     note:() => 'Knöpfe und Hinweistext verschwinden, wenn du so lange nichts antippst. Der Fortschritt bleibt. Antippen holt sie zurück. Warnungen bleiben.'},
   {g:'fig', k:'walkTol', label:'Glättung beim Wände-Ablaufen', min:2, max:15, step:1, fmt:v => v + ' cm',
     note:() => 'So weit darf die aufgenommene Spur von einer geraden Wand abweichen. Mehr = weniger, geradere Ecken.'},
+  {g:'fig', k:'vibrate', label:'Vibration', min:0, max:1, step:1, fmt:v => v ? 'an' : 'aus',
+    note:() => 'Kurzes Summen bei Ereignissen (Raum fertig, Marker erkannt). Am Sauger spürt man es meist nicht, darum aus. Pause und Ende summen immer kurz.'},
 ];
 
 for (const p of P) {

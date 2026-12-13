@@ -22,4 +22,5 @@ Echte Runden vom Handy kommen nach `tests/runden/`.
 - `bedienung.js` Knöpfe ein/aus, automatisches Ausblenden
 - `eingabe.js` Tippen, Boden-Treffer, Düsenpunkt, Düse einmessen
 - `aufnahme.js` Saugrunde aufnehmen und abspielen
+- `karte.js` Blick-Karte (Raum von oben, Randfarben, Pause/Ende)
 - `main.js` AR-Start, Testmodus, Bildschleife

@@ -56,7 +56,7 @@ function makeBase(r, rimColor){
   rim.position.y = BASE_H + 0.0005; g.add(rim);
   g.userData.rim = rim; return g;
 }
-function buzz(ms){ /* ms: Zahl oder Muster */ if (navigator.vibrate) navigator.vibrate(ms); }
+function buzz(ms){ /* ms: Zahl oder Muster; nur wenn in den Spielwerten eingeschaltet */ if (CFG.vibrate && navigator.vibrate) navigator.vibrate(ms); }
 function floatText(txt, who){
   const d = document.createElement('div'); d.className = 'fl ' + who; d.textContent = txt;
   $('floats').appendChild(d); setTimeout(() => d.remove(), 1200);

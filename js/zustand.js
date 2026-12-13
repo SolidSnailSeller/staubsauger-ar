@@ -32,6 +32,9 @@ const S = {
   markerMode: null, camAccess: false, glBinding: null, camFb: null, markerStart: 0,
   replaying: false, noIdle: false,
   uiWokeAt: -1e9,
+  paused: false,           // Pause auf der Blick-Karte: Düse malt nicht
 };
+// Aktionen, die nicht über einen normalen Klick laufen (Pause, Ende): für das Abspielen von Aufnahmen
+const ACTIONS = {};
 S.aimMode = S.calib ? 'calib' : 'look';
-export {REPLAY, CFG, $, startBtn, msg, hud, statusEl, CELL, PASS_GAP, CALIB_KEY, hitPos, S};
+export {REPLAY, CFG, $, startBtn, msg, hud, statusEl, CELL, PASS_GAP, CALIB_KEY, hitPos, S, ACTIONS};

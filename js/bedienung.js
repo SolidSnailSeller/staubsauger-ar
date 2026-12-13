@@ -1,6 +1,7 @@
 import {$, CFG, S, hud, statusEl} from './zustand.js';
 import {walkStatus} from './ablaufen.js';
 import {markerStatus} from './marker.js';
+import {syncView} from './karte.js';
 
 const AIM_TEXT = {calib: 'Punkt: eingemessen', look: 'Punkt: Blickrichtung', below: 'Punkt: unter dem Handy'};
 $('mode').onclick = () => {
@@ -11,6 +12,7 @@ $('mode').onclick = () => {
 $('mode').textContent = AIM_TEXT[S.aimMode];
 
 function updateUI(){
+  syncView();
   const clean = S.phase === 'clean', marker = S.phase === 'marker', setup = S.phase === 'search' || S.phase === 'corners';
   const walking = S.phase === 'walk', preview = S.phase === 'walkPreview';
   for (const id of ['undo','done','walk']) $(id).classList.toggle('hide', !setup || S.FREE);
