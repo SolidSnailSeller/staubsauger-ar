@@ -40,6 +40,7 @@ button:disabled{opacity:.4}
 #hud.idle #status{display:none}
 #tapHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);border-radius:12px;padding:4px 12px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
 #hud.idle #tapHint{animation:hint 4s forwards}@keyframes hint{0%{opacity:0}15%,75%{opacity:.85}100%{opacity:0}}
+#bottom.calib button:not(#calibCancel){display:none!important}
 #bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
 .hide{display:none!important}
 #floats{position:absolute;left:0;right:0;top:38%;text-align:center;pointer-events:none}
@@ -104,6 +105,8 @@ button:disabled{opacity:.4}
     <button id="undo" class="sec">Ecke zurück</button>
     <button id="done" disabled>Fläche fertig</button>
     <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
+    <button id="calib" class="sec hide">Düse einmessen</button>
+    <button id="calibCancel" class="sec hide">Abbrechen</button>
     <button id="brush" class="sec hide">Düse: 30 cm</button>
     <button id="clear" class="sec hide">Neu saugen</button>
     <button id="reset" class="sec hide">Fläche neu</button>
@@ -164,7 +167,11 @@ let grid = null;            // {minX,minZ,cols,rows,inside,painted,passes,seen,t
 const PASS_GAP = CFG.passGap;       // ms: so lange weg, dann zählt das nächste Drüberfahren als neuer Durchgang
 let testMode = false;
 let brushR = 0.15;          // Radius = halbe Düsenbreite
-let aimMode = 'look';       // 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
+// Düsenpunkt: 'calib' = eingemessene Lage der Bürste zum Handy, 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
+const CALIB_KEY = 'saugArDuese';
+let calib = (() => { try { const c = JSON.parse(localStorage.getItem(CALIB_KEY)); return c && [c.x, c.y, c.z].every(v => typeof v === 'number' && isFinite(v)) ? c : null; } catch(e) { return null; } })();
+let aimMode = calib ? 'calib' : 'look';
+let calibWait = false;
 let hitSource = null, session = null;
 const hitPos = new THREE.Vector3();
 let hitOk = false;
@@ -224,7 +231,8 @@ function arBegin(){
 hud.addEventListener('beforexrselect', e => { if (e.target.closest('button,#result')) e.preventDefault(); });
 
 // ---------- Ecken setzen ----------
-function onSelect(){
+function onSelect(e){
+  if (calibWait && e && e.frame) { uiWake(); calibTap(e); return; }
   if (uiWake() || performance.now() - uiWokeAt < 350) return;   // Tippen holt nur die Bedienung zurück
   selectAction();
 }
@@ -356,10 +364,41 @@ function updatePct(){
   }
 }
 
+const AIM_TEXT = {calib: 'Punkt: eingemessen', look: 'Punkt: Blickrichtung', below: 'Punkt: unter dem Handy'};
 $('mode').onclick = () => {
-  aimMode = aimMode === 'look' ? 'below' : 'look';
-  $('mode').textContent = aimMode === 'look' ? 'Punkt: Blickrichtung' : 'Punkt: unter dem Handy';
+  const order = calib ? ['calib', 'look', 'below'] : ['look', 'below'];
+  aimMode = order[(order.indexOf(aimMode) + 1) % order.length];
+  $('mode').textContent = AIM_TEXT[aimMode];
 };
+$('mode').textContent = AIM_TEXT[aimMode];
+
+// ---------- Düse einmessen ----------
+// Das Handy sitzt fest am Sauger. Einmal auf die Mitte der Bürste im Kamerabild tippen: der Punkt auf dem Boden
+// wird in Handy-Koordinaten gespeichert. Danach liegt die Düse immer an dieser Stelle relativ zum Handy,
+// egal wie der Stiel geneigt ist. Liegt der Punkt deutlich über dem Boden (Sauger angehoben), wird nicht gemalt.
+const CALIB_LIFT = 0.08;                    // m über dem Boden: dann gilt die Düse als angehoben
+$('calib').onclick = () => { calibWait = true; uiWake(); updateUI(); };
+$('calibCancel').onclick = () => { calibWait = false; updateUI(); };
+function calibTap(e){
+  if (floorY === null) { statusEl.textContent = 'Erst den Boden finden: Handy langsam schwenken, dann nochmal tippen.'; return; }
+  const ref = renderer.xr.getReferenceSpace(), frame = e.frame;
+  const ray = frame.getPose(e.inputSource.targetRaySpace, ref), view = frame.getViewerPose(ref);
+  if (!ray || !view) { statusEl.textContent = 'Handy-Lage gerade unbekannt. Kurz ruhig halten und nochmal tippen.'; return; }
+  const o = ray.transform.position, r = ray.transform.orientation;
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
+  if (dir.y > -0.05) { statusEl.textContent = 'Das zeigt nicht auf den Boden. Bitte genau auf die Bürste tippen.'; return; }
+  const s = (floorY - o.y) / dir.y;
+  if (s <= 0 || s > 3) { statusEl.textContent = 'Zu weit weg. Bitte genau auf die Bürste tippen.'; return; }
+  const P = new THREE.Vector3(o.x + dir.x * s, floorY, o.z + dir.z * s);
+  P.applyMatrix4(new THREE.Matrix4().fromArray(view.transform.matrix).invert());
+  calib = {x: P.x, y: P.y, z: P.z, at: Date.now()};
+  try { localStorage.setItem(CALIB_KEY, JSON.stringify(calib)); } catch(err) {}
+  calibWait = false; aimMode = 'calib'; $('mode').textContent = AIM_TEXT.calib;
+  updateUI(); buzz(80);
+  floatText('Düse eingemessen', 'up');
+  statusEl.textContent = 'Düse eingemessen (' + Math.round(Math.hypot(P.x, P.y, P.z) * 100) + ' cm vom Handy). Der Ring sollte jetzt auf der Bürste sitzen.';
+}
+const _cm = new THREE.Matrix4(), _cp = new THREE.Vector3();
 const sizes = [0.20, 0.30, 0.40];
 $('brush').onclick = () => {
   const w = sizes[(sizes.indexOf(Math.round(brushR*200)/100) + 1) % sizes.length];
@@ -389,6 +428,10 @@ function updateUI(){
   for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean || (FREE && id === 'saveRoom'));
   $('reset').textContent = FREE ? 'Raum festlegen' : 'Raum neu';
   $('mode').classList.toggle('hide', !clean && !walking);
+  $('calib').classList.toggle('hide', (!clean && !walking) || testMode || floorY === null);
+  $('calibCancel').classList.toggle('hide', !calibWait);
+  $('bottom').classList.toggle('calib', calibWait);
+  if (calibWait) { statusEl.textContent = 'Sauger halten wie beim Saugen, Bürste auf dem Boden. Dann im Bild genau auf die Mitte der Bürste tippen.'; return; }
   $('walkEnd').classList.toggle('hide', !walking);
   for (const id of ['walkOk','walkTol','walkAgain']) $(id).classList.toggle('hide', !preview);
   $('walkCancel').classList.toggle('hide', !walking && !preview);
@@ -597,7 +640,7 @@ function uiWake(){
   uiIdle = false; hud.classList.remove('idle'); uiWokeAt = uiLastUse; return true;
 }
 function uiCheckIdle(){
-  const may = CFG.uiHide > 0 && hud.classList.contains('on') && (phase === 'clean' || phase === 'search' || phase === 'corners');
+  const may = CFG.uiHide > 0 && !calibWait && hud.classList.contains('on') && (phase === 'clean' || phase === 'search' || phase === 'corners');
   if (!may) { if (uiIdle) uiWake(); uiLastUse = performance.now(); return; }
   if (!uiIdle && performance.now() - uiLastUse > CFG.uiHide * 1000) { uiIdle = true; hud.classList.toggle('idleAll', phase !== 'clean'); hud.classList.add('idle'); }
 }
@@ -953,7 +996,12 @@ function loopBody(t, frame){
       const cam = renderer.xr.getCamera();
       cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
       let ok = false, x = 0, z = 0;
-      if (aimMode === 'below') { x = camPos.x; z = camPos.z; ok = camPos.y > floorY; }
+      const vp = aimMode === 'calib' && calib && frame.getViewerPose(renderer.xr.getReferenceSpace());
+      if (vp) {
+        _cp.set(calib.x, calib.y, calib.z).applyMatrix4(_cm.fromArray(vp.transform.matrix));
+        x = _cp.x; z = _cp.z; ok = _cp.y - floorY < CALIB_LIFT;
+      }
+      else if (aimMode === 'below') { x = camPos.x; z = camPos.z; ok = camPos.y > floorY; }
       else if (camDir.y < -0.15) {
         const s = (floorY - camPos.y) / camDir.y;
         if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
@@ -976,7 +1024,7 @@ function onHit(t, ok, x, y, z){
   if (phase === 'marker' && hitOk && floorY === null) { floorY = hitPos.y; markerStart = now; updateUI(); }
   if (phase === 'search' && hitOk && FREE) statusEl.textContent = 'Boden erkannt. Tippen, und los geht es.';
   else if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen, oder „Wände ablaufen“.';
-  if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; walkStatus(); }
+  if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; updateUI(); }
 }
 // Düsenring (Ablaufen und Saugen)
 function onNozzle(t, ok, x, z){
