@@ -6,6 +6,7 @@ import {scanTestCanvas, scanXRCamera} from './marker.js';
 import {uiCheckIdle, updateUI} from './bedienung.js';
 import {CALIB_LIFT, _cm, _cp, onHit, onNozzle, onSelect, selectAction} from './eingabe.js';
 import {REC, rec, recBegin, runReplay} from './aufnahme.js';
+import {mapFrame, mapHeading} from './karte.js';
 // ---------- Start ----------
 (async () => {
   if (!window.isSecureContext) { msg.textContent = 'Die Seite muss über https:// geöffnet werden.'; startBtn.textContent='AR nicht verfügbar'; return; }
@@ -90,8 +91,10 @@ function checkTracking(frame){
   const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
   const lost = !pose || pose.emulatedPosition;
   if (!lost) lostSince = 0; else if (!lostSince) lostSince = S.now;
-  $('warn').classList.toggle('hide', !lost || S.now - lostSince < 800);
+  trackLost = lost && S.now - lostSince >= 800;
+  $('warn').classList.toggle('hide', !trackLost);
 }
+let trackLost = false;
 function loopBody(t, frame){
   if (frame) checkTracking(frame);
   uiCheckIdle();
@@ -114,7 +117,7 @@ function loopBody(t, frame){
       if (S.phase === 'marker') scanXRCamera(frame);
     } else {
       const cam = renderer.xr.getCamera();
-      cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
+      cam.getWorldPosition(camPos); cam.getWorldDirection(camDir); mapHeading(camDir.x, camDir.z);
       let ok = false, x = 0, z = 0;
       const vp = S.aimMode === 'calib' && S.calib && frame.getViewerPose(renderer.xr.getReferenceSpace());
       if (vp) {
@@ -130,6 +133,7 @@ function loopBody(t, frame){
     }
   } else if (!S.testMode) reticle.visible = false;
   updateHero();
+  mapFrame(t, trackLost);
 }
 
 if (REPLAY) runReplay(REPLAY);

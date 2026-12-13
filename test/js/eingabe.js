@@ -73,7 +73,7 @@ function onNozzle(t, ok, x, z){
   t = qt(t);
   if (ok) { x = qp(x); z = qp(z); rec('n', t, x, z); } else rec('n', t);
   nozzle.visible = ok;
-  if (ok) { nozzle.position.set(x, S.floorY + 0.004, z); if (S.phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
+  if (ok) { nozzle.position.set(x, S.floorY + 0.004, z); if (S.phase === 'walk') walkAdd(x, z); else if (!S.paused) nozzleAt(x, z, t); }
 }
 
 export {onSelect, selectAction, CALIB_LIFT, calibTap, _cm, _cp, qp, qt, onHit, onNozzle};

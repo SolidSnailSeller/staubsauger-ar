@@ -6,10 +6,11 @@ export const DEFAULTS = {
   cellCm: 1,          // Rastergröße des Bodens in cm (kleiner = feiner, braucht mehr Leistung)
   uiHide: 6,          // s ohne Bedienung, dann blenden Anzeige und Knöpfe aus (0 = nie)
   walkTol: 5,         // cm: so stark wird die Spur beim Wände-Ablaufen zu geraden Wänden vereinfacht
+  vibrate: 0,         // 1 = Vibration bei Ereignissen (Standard aus: am Sauger spürt man sie nicht)
 };
 // Erlaubte Bereiche (auch für die Regler auf der Einstellungsseite)
 export const RANGES = {
-  heroScale: [30, 300], passGap: [300, 3000], cellCm: [1, 5], uiHide: [0, 30], walkTol: [2, 15],
+  heroScale: [30, 300], passGap: [300, 3000], cellCm: [1, 5], uiHide: [0, 30], walkTol: [2, 15], vibrate: [0, 1],
 };
 export function loadSettings(){
   let s = {};

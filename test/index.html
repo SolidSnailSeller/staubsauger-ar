@@ -54,6 +54,27 @@ button:disabled{opacity:.4}
 #recDot{position:absolute;right:16px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--coral);animation:blink 1.4s infinite;pointer-events:none}
 @keyframes blink{50%{opacity:.25}}
 #hud.idle.idleAll #top{opacity:0;pointer-events:none}
+/* Blick-Karte */
+#map{position:absolute;inset:0;background:#0b1a22;pointer-events:none;--edge:transparent}
+#map::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 12px var(--edge);transition:box-shadow .4s}
+#map[data-edge=green]{--edge:#3ee6a0}#map[data-edge=yellow]{--edge:#ffd24a}#map[data-edge=orange]{--edge:#ff9a3c}#map[data-edge=red]{--edge:#ff4a4a}
+#mapCv{position:absolute;inset:0;width:100%;height:100%}
+#mapHead{position:absolute;left:0;right:0;top:22px;text-align:center}
+#mapPct{font-size:76px;font-weight:800;line-height:1;color:#fff}
+#mapArea{font-size:16px;color:#cfe7e6;margin-top:4px;padding:0 60px}
+#mapMenu{position:absolute;right:22px;top:22px;min-height:44px;width:48px;padding:0;background:#26364f;color:var(--ink);font-size:22px;pointer-events:auto}
+#pauseBtn{position:absolute;left:24px;right:24px;bottom:24px;height:22vh;border-radius:22px;background:#ff6b4a;color:#2b0f08;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#pauseBtn b{font-size:30px}#pauseBtn small{font-size:14px;font-weight:600}
+#pauseBtn i{position:absolute;left:0;bottom:0;height:6px;width:0;background:#2b0f08}
+#pauseBtn.holding i{width:100%;transition:width 1.5s linear}
+#mapEnd{position:absolute;left:24px;right:24px;top:30%;background:var(--panel);border-radius:18px;padding:18px;text-align:center;pointer-events:auto;font-size:17px}
+#mapEnd b{font-size:44px;color:var(--mint)}#mapEnd button{margin-top:12px;width:100%}
+#mapGold{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 26px #ffcf4a, inset 0 0 90px 30px rgba(255,207,74,.55)}
+#mapGold.go{animation:gold 2.4s ease-out}@keyframes gold{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+#hud.mapOn #top{display:none}
+#hud.mapOn #bottom{display:none}
+#hud.mapOn.menuOpen #bottom{display:flex;opacity:1;pointer-events:auto;bottom:auto;top:80px;background:var(--panel);border-radius:16px;padding:10px;z-index:2}
+#hud.mapOn #floats,#hud.mapOn #warn{z-index:3}
 #warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 </style>
 </head>
@@ -94,6 +115,14 @@ button:disabled{opacity:.4}
   <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
   <div id="recDot" class="hide"></div>
+  <div id="map" class="hide">
+    <canvas id="mapCv"></canvas>
+    <div id="mapHead"><div id="mapPct">–</div><div id="mapArea"></div></div>
+    <button id="mapMenu" aria-label="Menü">☰</button>
+    <button id="pauseBtn"><b>Pause</b><small>1,5 s halten: Ende</small><i></i></button>
+    <div id="mapEnd" class="hide"><div id="mapEndTxt"></div><button id="mapGoOn">Weiter saugen</button></div>
+    <div id="mapGold"></div>
+  </div>
   <div id="bottom">
     <button id="walk" class="sec hide">Wände ablaufen</button>
     <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
@@ -114,6 +143,7 @@ button:disabled{opacity:.4}
     <button id="loadRoom" class="sec hide">Raum laden</button>
     <button id="markerDone" class="hide">Fertig</button>
     <button id="markerCancel" class="sec hide">Abbrechen</button>
+    <button id="viewMap" class="hide">Karte</button>
     <button id="recHud" class="sec hide">Aufnahme sichern</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
