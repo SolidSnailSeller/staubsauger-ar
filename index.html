@@ -424,9 +424,14 @@ function polyArea(pts){ let a = 0; for (let i = 0, j = pts.length - 1; i < pts.l
 // spitzen Ecke verlängert. Danach Vorschau: übernehmen, Glättung ändern oder nochmal.
 const WALK_MAX = 20000, WALK_STEP = 0.02, WALK_CLOSE = 0.25, WALK_TOLS = [0.03, 0.05, 0.08, 0.12];
 let walkPts = [], walkLen = 0, walkAway = false, walkPoly = [], walkTol = CFG.walkTol / 100;
-const walkBuf = new Float32Array(WALK_MAX * 3);
-const walkGeo = new THREE.BufferGeometry(); walkGeo.setAttribute('position', new THREE.BufferAttribute(walkBuf, 3)); walkGeo.setDrawRange(0, 0);
-const walkLine = new THREE.Line(walkGeo, new THREE.LineBasicMaterial({color:0xffc04a, depthTest:false, transparent:true}));
+// Spur als flaches Band auf dem Boden (WebGL-Linien sind immer nur 1 Pixel dünn)
+const WALK_W = 0.025;                         // Bandbreite in m
+const walkBuf = new Float32Array(WALK_MAX * 6);   // je Punkt ein linker und ein rechter Randpunkt
+const walkIdx = new Uint32Array((WALK_MAX - 1) * 6);
+for (let i = 0; i < WALK_MAX - 1; i++) { const a = i * 2; walkIdx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6); }
+const walkGeo = new THREE.BufferGeometry(); walkGeo.setAttribute('position', new THREE.BufferAttribute(walkBuf, 3));
+walkGeo.setIndex(new THREE.BufferAttribute(walkIdx, 1)); walkGeo.setDrawRange(0, 0);
+const walkLine = new THREE.Mesh(walkGeo, new THREE.MeshBasicMaterial({color:0xffc04a, depthTest:false, transparent:true, side:THREE.DoubleSide}));
 walkLine.renderOrder = 9; walkLine.frustumCulled = false; walkLine.visible = false; scene.add(walkLine);
 const walkStart = ring(WALK_CLOSE - 0.015, WALK_CLOSE, 0xffc04a);
 const walkGroup = new THREE.Group(); scene.add(walkGroup);
@@ -445,8 +450,14 @@ function walkAdd(x, z){
   if (walkPts.length >= WALK_MAX) return;
   walkPts.push({x, z});
   const i = walkPts.length - 1;
-  walkBuf[i*3] = x; walkBuf[i*3+1] = floorY + 0.004; walkBuf[i*3+2] = z;
-  walkGeo.setDrawRange(0, walkPts.length); walkGeo.attributes.position.needsUpdate = true;
+  if (i > 0) {
+    const p = walkPts[i - 1], L = Math.hypot(x - p.x, z - p.z) || 1;
+    const ox = -(z - p.z) / L * WALK_W / 2, oz = (x - p.x) / L * WALK_W / 2, y = floorY + 0.004;
+    const setPair = (k, px, pz) => walkBuf.set([px + ox, y, pz + oz, px - ox, y, pz - oz], k * 6);
+    if (i === 1) setPair(0, p.x, p.z);
+    setPair(i, x, z);
+  }
+  walkGeo.setDrawRange(0, Math.max(0, walkPts.length - 1) * 6); walkGeo.attributes.position.needsUpdate = true;
   if (i === 0) { walkStart.position.set(x, floorY + 0.003, z); walkStart.visible = true; }
   const s = walkPts[0], ds = Math.hypot(x - s.x, z - s.z);
   if (ds > WALK_CLOSE * 2.4) walkAway = true;
