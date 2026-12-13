@@ -1048,7 +1048,16 @@ function recBegin(){
 }
 // Ereignisse von echten Fingertipps auf Knöpfe
 hud.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'exit' && b.id !== 'recHud') rec('b', now, b.id); }, true);
-$('recOn').onchange = e => { REC.on = e.target.checked; };
+// Eine Aufnahme muss beim frischen Spiel beginnen, sonst lässt sie sich nicht abspielen:
+// ist schon ein Raum oder eine Fläche da, Seite neu laden und die Aufnahme gleich einschalten.
+$('recOn').onchange = e => {
+  REC.on = e.target.checked;
+  if (REC.on && !REC.events.length && (grid || free || corners.length || phase !== 'search')) {
+    try { sessionStorage.setItem('saugArRecNext', '1'); } catch(err) {}
+    location.reload();
+  }
+};
+try { if (sessionStorage.getItem('saugArRecNext')) { sessionStorage.removeItem('saugArRecNext'); $('recOn').checked = true; REC.on = true; } } catch(e) {}
 
 // Fingerabdruck: Phase, Ecken, Zähler und eine Prüfsumme über alle Durchgangszähler
 function snapshot(){
