@@ -47,6 +47,11 @@ button:disabled{opacity:.4}
 .fl.up{color:var(--mint)}.fl.hero{color:var(--coral);top:60px}
 @keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
 #test{width:100%}
+#recbox{margin:14px 0;padding:10px 12px;border-radius:14px;background:#16233a;font-size:15px;display:flex;flex-direction:column;gap:8px}
+#recbox input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
+#recbox .link{color:var(--mint);cursor:pointer;text-decoration:underline}
+#recDot{position:absolute;right:16px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--coral);animation:blink 1.4s infinite;pointer-events:none}
+@keyframes blink{50%{opacity:.25}}
 #hud.idle.idleAll #top{opacity:0;pointer-events:none}
 #warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 </style>
@@ -65,6 +70,11 @@ button:disabled{opacity:.4}
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
   <button id="test" class="sec">Ohne AR testen (Maus = Düse)</button>
+  <div id="recbox">
+    <label><input type="checkbox" id="recOn"> Saugrunde aufnehmen (für Tests)</label>
+    <button id="recSave" class="hide">Aufnahme sichern</button>
+    <label id="recPlayL" class="link">Aufnahme abspielen …<input type="file" id="recPlay" accept=".json,application/json,text/plain" hidden></label>
+  </div>
   <p style="font-size:14px"><a href="anleitung.html" style="color:var(--mint)">Anleitung</a>: Ablauf, Handyhalterung, bekannte Grenzen.</p>
   <p style="font-size:14px"><a href="einstellungen.html" style="color:var(--mint)">Spielwerte einstellen</a>: Heldengröße, Bodenraster, Ablaufen, Ausblenden.</p>
   <p style="font-size:14px"><a href="marker.html" style="color:var(--mint)">Marker zum Ausdrucken</a>: damit merkt sich die App deinen Raum, und du musst ihn nicht jedes Mal neu abstecken.</p>
@@ -82,6 +92,7 @@ button:disabled{opacity:.4}
   <div id="warn" class="hide">Tracking verloren. Handy langsam bewegen, Kamera nicht verdecken, für Licht sorgen.</div>
   <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
+  <div id="recDot" class="hide"></div>
   <div id="bottom">
     <button id="walk" class="sec hide">Wände ablaufen</button>
     <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
@@ -100,6 +111,7 @@ button:disabled{opacity:.4}
     <button id="loadRoom" class="sec hide">Raum laden</button>
     <button id="markerDone" class="hide">Fertig</button>
     <button id="markerCancel" class="sec hide">Abbrechen</button>
+    <button id="recHud" class="sec hide">Aufnahme sichern</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
 </div>
@@ -109,7 +121,9 @@ button:disabled{opacity:.4}
 <script type="module">
 import * as THREE from 'three';
 import {loadSettings} from './settings.js';
-const CFG = loadSettings();
+// Wiedergabe einer aufgezeichneten Saugrunde (?replay): Spielwerte kommen aus der Aufnahme
+const REPLAY = new URLSearchParams(location.search).has('replay') ? (() => { try { return JSON.parse(sessionStorage.getItem('saugArReplay')); } catch(e) { return null; } })() : null;
+const CFG = REPLAY ? {...loadSettings(), ...REPLAY.cfg} : loadSettings();
 // Nur Bewegen und Saugen: Raum über die Ränder ablaufen (oder Ecken antippen / Raum laden), dann saugen.
 // FREE = ohne Raum saugen (Fläche entsteht beim Saugen, Anzeige in m²). Monster kommen später neu dazu.
 let FREE = false;
@@ -189,15 +203,22 @@ startBtn.onclick = async () => {
     msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return;
   }
   camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
-  if (phase === 'search' && !grid && !free && !corners.length) startWalk();   // Standard: erst die Ränder abfahren
-  updateUI();
+  if (REC.on && !REC.events.length) recBegin();
+  rec('a', now);
+  arBegin();
   session.addEventListener('select', onSelect);
   session.addEventListener('end', () => {
     hud.classList.remove('on'); hitSource = null; session = null; glBinding = null; camFb = null;
     msg.textContent = 'AR beendet. Mit „AR starten“ geht es weiter (Raum und gesaugte Fläche bleiben bis zum Neuladen der Seite).';
+    if (REC.events.length) { $('recSave').classList.remove('hide'); msg.textContent += ' Die Aufnahme läuft bis zum Neuladen weiter, „Aufnahme sichern“ speichert sie.'; }
   });
   if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
 };
+
+function arBegin(){
+  if (phase === 'search' && !grid && !free && !corners.length) startWalk();   // Standard: erst die Ränder abfahren
+  updateUI();
+}
 
 // Tippen auf Knöpfe soll keine Ecke setzen
 hud.addEventListener('beforexrselect', e => { if (e.target.closest('button,#result')) e.preventDefault(); });
@@ -205,6 +226,10 @@ hud.addEventListener('beforexrselect', e => { if (e.target.closest('button,#resu
 // ---------- Ecken setzen ----------
 function onSelect(){
   if (uiWake() || performance.now() - uiWokeAt < 350) return;   // Tippen holt nur die Bedienung zurück
+  selectAction();
+}
+function selectAction(){
+  rec('s', now);
   if (phase === 'walk' || phase === 'walkPreview') return;
   if (phase === 'marker') { markerTap(); return; }
   if (phase === 'clean' || !hitOk) return;
@@ -268,6 +293,7 @@ $('done').onclick = () => {
   for (let i = 0; i < inside.length; i++) setPixel(i);
   ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
   phase = 'clean'; reticle.visible = false; updateUI(); updatePct();
+  rec('r', now, corners.map(c => [c.x, c.z]), floorY);
 };
 
 // Bildzeile 0 = kleinste z (Plane nach rotateX(-90°) + flipY der Textur)
@@ -599,7 +625,7 @@ function savedRoom(){
 const rot = (th, u, v) => [Math.cos(th) * u - Math.sin(th) * v, Math.sin(th) * u + Math.cos(th) * v];
 
 function startMarker(mode){
-  if (mode === 'load' && !savedRoom()) { floatText('Noch kein Raum gespeichert', 'hero'); statusEl.textContent = 'Noch kein Raum gespeichert. Erst abstecken, dann „Raum speichern“.'; return; }
+  if (mode === 'load' && !savedRoom() && !replaying) { floatText('Noch kein Raum gespeichert', 'hero'); statusEl.textContent = 'Noch kein Raum gespeichert. Erst abstecken, dann „Raum speichern“.'; return; }
   if (mode === 'save' && corners.length < 3) return;
   markerMode = mode; manualPts = []; scanN = 0; seen = {}; markerStart = now; autoFailed = false; scanBusy = false;
   phase = 'marker'; nozzle.visible = false; updateUI(); markerStatus();
@@ -637,6 +663,7 @@ function markerStatus(){
 }
 
 function finishMarkers(){
+  if (replaying) return;                     // beim Abspielen kommt das Ergebnis aus der Aufnahme
   const f = found(); if (!f.length || !markerMode) return;
   const mode = markerMode; markerMode = null;
   if (testMode) testMarkerView(false);
@@ -651,7 +678,7 @@ function finishMarkers(){
     };
     try { localStorage.setItem(ROOM_KEY, JSON.stringify(room)); }
     catch(e) { phase = 'clean'; updateUI(); statusEl.textContent = 'Speichern nicht möglich (privater Modus oder Speicher voll).'; return; }
-    phase = 'clean'; updateUI();
+    phase = 'clean'; updateUI(); rec('m', now);
     floatText('Raum gespeichert', 'up'); buzz(80);
     statusEl.textContent = 'Raum mit ' + f.length + ' Marker' + (f.length > 1 ? 'n' : '') + ' gespeichert. Später: „Raum laden“.';
     return;
@@ -811,22 +838,21 @@ function scanTestCanvas(){
 }
 
 // ---------- Test ohne AR (Maus = Düse) ----------
+function testBegin(){ testMode = true; floorY = 0; startWalk(); }   // wie in AR: erst Ränder abfahren (Maus), oder „Ecken antippen“ / „Ohne Raum saugen“
 $('test').onclick = () => {
-  testMode = true; floorY = 0;
+  if (REC.on) recBegin();
+  rec('t', now); testBegin();
   $('intro').classList.add('hide'); hud.classList.add('on');
   camera.position.set(0, 3.2, 1.2); camera.lookAt(0, 0, -1.2);
-  startWalk();                               // wie in AR: erst Ränder abfahren (Maus), oder „Ecken antippen“ / „Ohne Raum saugen“
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v = new THREE.Vector2(), hit = new THREE.Vector3();
   addEventListener('pointermove', e => {
     v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(v, camera);
     if (!ray.ray.intersectPlane(plane, hit)) return;
-    if (phase === 'clean' || phase === 'walk') { nozzle.visible = true; nozzle.position.set(hit.x, 0.004, hit.z); }
-    if (phase === 'clean') nozzleAt(hit.x, hit.z, now);
-    else if (phase === 'walk') walkAdd(hit.x, hit.z);
-    else if (phase === 'search' || phase === 'corners') { hitPos.set(hit.x, 0, hit.z); hitOk = true; reticle.visible = true; reticle.position.copy(hitPos); }
+    if (phase === 'clean' || phase === 'walk') onNozzle(now, true, hit.x, hit.z);
+    else if (phase === 'search' || phase === 'corners') onHit(now, true, hit.x, 0, hit.z);
   });
-  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') { if (FREE) startFree(); else onSelect(); } });
+  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') { if (FREE) selectAction(); else onSelect(); } });
 };
 function nozzleAt(x, z, t){ paint(x, z, t); }
 
@@ -921,12 +947,8 @@ function loopBody(t, frame){
         if (floorY !== null && Math.abs(p.y - floorY) > 0.15) continue; // gleiche Höhe wie der Boden
         hitPos.set(p.x, floorY ?? p.y, p.z); hitOk = true; break;
       }
-      reticle.visible = hitOk;
-      if (hitOk) reticle.position.copy(hitPos);
-      if (phase === 'marker') { if (hitOk && floorY === null) { floorY = hitPos.y; markerStart = now; updateUI(); } scanXRCamera(frame); }
-      if (phase === 'search' && hitOk && FREE) statusEl.textContent = 'Boden erkannt. Tippen, und los geht es.';
-      else if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen, oder „Wände ablaufen“.';
-      if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; walkStatus(); }
+      onHit(t, hitOk, hitPos.x, hitPos.y, hitPos.z);
+      if (phase === 'marker') scanXRCamera(frame);
     } else {
       const cam = renderer.xr.getCamera();
       cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
@@ -936,12 +958,143 @@ function loopBody(t, frame){
         const s = (floorY - camPos.y) / camDir.y;
         if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
       }
-      nozzle.visible = ok;
-      if (ok) { nozzle.position.set(x, floorY + 0.004, z); if (phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
+      onNozzle(t, ok, x, z);
     }
   } else if (!testMode) reticle.visible = false;
   updateHero();
 }
+
+// Eingaben eines Bildes. Werte auf 0,01 mm und 0,1 ms gerundet, damit eine Aufnahme exakt gleich abläuft.
+const qp = v => Math.round(v * 1e5) / 1e5, qt = v => Math.round(v * 10) / 10;
+// Bodenerkennung (Abstecken, Boden suchen, Marker)
+function onHit(t, ok, x, y, z){
+  t = qt(t);
+  if (ok) { x = qp(x); y = qp(y); z = qp(z); rec('h', t, x, y, z); } else rec('h', t);
+  hitOk = ok; if (ok) hitPos.set(x, y, z);
+  reticle.visible = hitOk;
+  if (hitOk) reticle.position.copy(hitPos);
+  if (phase === 'marker' && hitOk && floorY === null) { floorY = hitPos.y; markerStart = now; updateUI(); }
+  if (phase === 'search' && hitOk && FREE) statusEl.textContent = 'Boden erkannt. Tippen, und los geht es.';
+  else if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen, oder „Wände ablaufen“.';
+  if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; walkStatus(); }
+}
+// Düsenring (Ablaufen und Saugen)
+function onNozzle(t, ok, x, z){
+  t = qt(t);
+  if (ok) { x = qp(x); z = qp(z); rec('n', t, x, z); } else rec('n', t);
+  nozzle.visible = ok;
+  if (ok) { nozzle.position.set(x, floorY + 0.004, z); if (phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
+}
+
+// ---------- Saugrunde aufnehmen und abspielen ----------
+// Aufgezeichnet werden die Eingaben (Boden-Treffer, Düsenpunkt, Tippen, Knöpfe) mit Zeit, dazu am Ende
+// ein Fingerabdruck des Ergebnisses. Beim Abspielen laufen dieselben Eingaben durch dieselben Funktionen;
+// kommt derselbe Fingerabdruck heraus, verhält sich das Spiel gleich.
+const REC = {on: false, events: [], started: 0};
+let replaying = false;
+function rec(type, t, ...a){ if (REC.on && !replaying) REC.events.push([type, t, ...a]); }
+function recBegin(){
+  REC.events = []; REC.started = Date.now();
+  REC.start = {brushR, aimMode};
+  $('recDot').classList.remove('hide'); $('recHud').classList.remove('hide');
+}
+// Ereignisse von echten Fingertipps auf Knöpfe
+hud.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'exit' && b.id !== 'recHud') rec('b', now, b.id); }, true);
+$('recOn').onchange = e => { REC.on = e.target.checked; };
+
+// Fingerabdruck: Phase, Ecken, Zähler und eine Prüfsumme über alle Durchgangszähler
+function snapshot(){
+  let h = 2166136261 >>> 0;
+  const mix = v => { h = Math.imul(h ^ v, 16777619) >>> 0; };
+  if (grid) for (let i = 0; i < grid.passes.length; i++) mix(grid.passes[i]);
+  if (free) for (const k of [...free.chunks.keys()].sort()) { for (const ch of k) mix(ch.charCodeAt(0)); for (const v of free.chunks.get(k).passes) mix(v); }
+  const st = grid || free;
+  return {phase, free: !!free, floorY, corners: corners.map(c => [qp(c.x), qp(c.z)]),
+    total: grid ? grid.total : 0, done: st ? st.done : 0, thor: st ? st.thor : 0, even: st ? st.even : 0, over: st ? st.over : 0,
+    chunks: free ? free.chunks.size : 0, hash: h.toString(16)};
+}
+function recording(){
+  return {v: 1, app: 'saug-ar', made: new Date(REC.started).toISOString(), ua: navigator.userAgent, cfg: CFG,
+    start: REC.start, events: REC.events, end: snapshot()};
+}
+async function recSave(){
+  const data = recording(), d = new Date(REC.started), p = n => String(n).padStart(2, '0');
+  const name = 'saugrunde-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
+  const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+  try {
+    const file = new File([blob], name, {type: 'application/json'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: name}); return; }
+  } catch(e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('recSave').onclick = recSave;
+$('recHud').onclick = recSave;
+$('recPlay').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const txt = await f.text(), r = JSON.parse(txt);
+    if (!r || r.app !== 'saug-ar' || !Array.isArray(r.events)) throw new Error('keine Saugrunde');
+    sessionStorage.setItem('saugArReplay', txt);
+    location.href = location.pathname + '?replay';
+  } catch(err) { msg.textContent = 'Aufnahme lässt sich nicht abspielen: ' + err.message; }
+};
+
+// Abspielen: alle Ereignisse der Reihe nach, ohne Kamera und ohne Warten
+function replayEvent(ev){
+  const [type, t] = ev; now = t;
+  if (type === 'h') onHit(t, ev.length > 2, ev[2], ev[3], ev[4]);
+  else if (type === 'n') onNozzle(t, ev.length > 2, ev[2], ev[3]);
+  else if (type === 's') selectAction();
+  else if (type === 'b') { const b = $(ev[2]); if (b && b.onclick) b.onclick(); }
+  else if (type === 'a') arBegin();
+  else if (type === 't') testBegin();
+  else if (type === 'm') { if (phase === 'marker') { markerMode = null; phase = 'clean'; updateUI(); } }
+  else if (type === 'r') {
+    const want = ev[2].map(([x, z]) => ({x, z}));
+    if (phase === 'marker') {               // Raum kam über Marker (Kamerabild): Ergebnis aus der Aufnahme übernehmen
+      markerMode = null; resetRoom(); floorY = ev[3]; corners = want;
+      for (const c of corners) {
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
+        dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
+      }
+      drawOutline(); $('done').onclick();
+    } else if (want.length !== corners.length || want.some((c, i) => Math.abs(c.x - corners[i].x) > 1e-4 || Math.abs(c.z - corners[i].z) > 1e-4)) {
+      REPLAY_DIFF.push('Raum-Ecken weichen ab bei ' + (t / 1000).toFixed(1) + ' s');
+    }
+  }
+}
+const REPLAY_DIFF = [];
+function runReplay(r){
+  replaying = true;
+  $('intro').classList.add('hide'); hud.classList.add('on');
+  if (r.start) { brushR = r.start.brushR; nozzle.scale.setScalar(brushR / 0.15); $('brush').textContent = 'Düse: ' + Math.round(brushR * 200) + ' cm'; }
+  const t0 = performance.now();
+  for (const ev of r.events) replayEvent(ev);
+  const got = snapshot(), want = r.end, ms = Math.round(performance.now() - t0);
+  const keys = ['phase', 'free', 'total', 'done', 'thor', 'even', 'over', 'chunks', 'hash'];
+  for (const k of keys) if (want && String(got[k]) !== String(want[k])) REPLAY_DIFF.push(k + ': aufgenommen ' + want[k] + ', abgespielt ' + got[k]);
+  if (want && JSON.stringify(got.corners) !== JSON.stringify(want.corners)) REPLAY_DIFF.push('Ecken weichen ab');
+  const ok = !REPLAY_DIFF.length;
+  // Draufsicht auf das Ergebnis
+  const pts = corners.length ? corners : r.events.filter(e => e[0] === 'n' && e.length > 2).map(e => ({x: e[2], z: e[3]}));
+  if (pts.length) {
+    const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 1);
+    const fy = floorY ?? 0;
+    camera.position.set(cx, fy + span * 1.25 + 0.5, cz + 0.01); camera.lookAt(cx, fy, cz);
+  }
+  uiCheckIdle = () => {};                   // Bedienung beim Abspielen nicht ausblenden
+  statusEl.textContent = (ok ? '✓ Abgespielt: Ergebnis gleich wie aufgenommen' : '✗ Abgespielt: Ergebnis weicht ab. ' + REPLAY_DIFF.join(' · '))
+    + ' (' + r.events.length + ' Ereignisse, ' + ms + ' ms)';
+  replaying = false;
+  window.__replayResult = {ok, diff: REPLAY_DIFF, got, want, ms};
+}
+// Zugriff für automatische Tests
+window.__saug = {snapshot, recording, rec: REC};
+if (REPLAY) runReplay(REPLAY);
+else if (new URLSearchParams(location.search).has('replay')) msg.textContent = 'Keine Aufnahme zum Abspielen gefunden.';
 
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 </script>
