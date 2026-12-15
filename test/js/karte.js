@@ -154,28 +154,26 @@ function draw(edge){
   const ox = (W - bw * s) / 2, oy = top + (bottom - top - bh * s) / 2;
   const X = x => ox + (x - b.x0) * s, Y = z => oy + (z - b.z0) * s;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#0b1a22'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#061416'; ctx.fillRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = false;
   if (S.grid) {
     const c = S.corners;
     ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.z)) : ctx.moveTo(X(p.x), Y(p.z))); ctx.closePath();
-    ctx.fillStyle = '#14292d'; ctx.fill();
-    ctx.drawImage(S.grid.ctx.canvas, X(S.grid.minX), Y(S.grid.minZ), S.grid.cols * CELL * s, S.grid.rows * CELL * s);
-    ctx.strokeStyle = '#cfe7e6'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#16363b'; ctx.fill();
+    ctx.drawImage(S.grid.map.cv, X(S.grid.minX), Y(S.grid.minZ), S.grid.cols * CELL * s, S.grid.rows * CELL * s);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.stroke();
   } else if (S.free) {
     for (const [k, ch] of S.free.chunks) { const [kx, kz] = k.split(',').map(Number);
-      ctx.drawImage(ch.ctx.canvas, X(kx * CH * CELL), Y(kz * CH * CELL), CH * CELL * s, CH * CELL * s); }
+      ctx.drawImage(ch.map.cv, X(kx * CH * CELL), Y(kz * CH * CELL), CH * CELL * s, CH * CELL * s); }
   }
   if (nozzle.visible) {
-    const x = X(nozzle.position.x), y = Y(nozzle.position.z), r = Math.max(8, S.brushR * s);
-    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    // Navi-Pfeil (Stilblatt Ben, Grafik): Koralle mit weißem Rand, ca. 44 px lang, Spitze in Fahrtrichtung
+    const x = X(nozzle.position.x), y = Y(nozzle.position.z);
     const hx = R.headX, hz = R.headZ, l = Math.hypot(hx, hz) || 1, ux = hx / l, uz = hz / l;
-    const tip = r + 16, base = r + 2;
-    ctx.fillStyle = '#ff6b4a'; ctx.beginPath();
-    ctx.moveTo(x + ux * tip, y + uz * tip);
-    ctx.lineTo(x + ux * base - uz * 9, y + uz * base + ux * 9);
-    ctx.lineTo(x + ux * base + uz * 9, y + uz * base - ux * 9); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    const P = (f, q) => [x + ux * f - uz * q, y + uz * f + ux * q];   // f vorwärts, q seitlich
+    const pts = [P(24, 0), P(-20, 19), P(-8, 0), P(-20, -19)];
+    ctx.beginPath(); pts.forEach(([a, c], i) => i ? ctx.lineTo(a, c) : ctx.moveTo(a, c)); ctx.closePath();
+    ctx.fillStyle = '#ff6b4a'; ctx.fill(); ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
   }
 }
 

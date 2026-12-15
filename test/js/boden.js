@@ -37,15 +37,16 @@ $('done').onclick = () => {
   if (cols * rows > 1.5e6) { statusEl.textContent = 'Fläche zu groß für das ' + CFG.cellCm + '-cm-Raster. In den Spielwerten ein gröberes Raster wählen oder kleiner abstecken.'; return; }
   const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
   const ctx = cv.getContext('2d'); const img = ctx.createImageData(cols, rows);
+  const map = mapLayer(cols, rows);               // eigenes Bild für die Blick-Karte (andere Farben)
   const tex = new THREE.CanvasTexture(cv);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
   const geo = new THREE.PlaneGeometry(cols * CELL, rows * CELL).rotateX(-Math.PI/2);
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
   mesh.position.set(minX + cols*CELL/2, S.floorY + 0.001, minZ + rows*CELL/2);
   scene.add(mesh);
-  S.grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, even:0, over:0, tex, ctx, img, mesh};
+  S.grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, even:0, over:0, tex, ctx, img, mesh, map};
   for (let i = 0; i < inside.length; i++) setPixel(i);
-  ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
+  ctx.putImageData(img, 0, 0); tex.needsUpdate = true; map.ctx.putImageData(map.img, 0, 0);
   S.phase = 'clean'; reticle.visible = false; updateUI(); updatePct();
   rec('r', S.now, S.corners.map(c => [c.x, c.z]), S.floorY);
 };
@@ -56,9 +57,17 @@ function setPixel(i){
   const p = (r * S.grid.cols + c) * 4, d = S.grid.img.data;
   if (!S.grid.inside[i]) { d[p+3] = 0; return; }
   passColor(d, p, S.grid.passes[i]);
+  mapColor(S.grid.map.img.data, p, S.grid.passes[i], true);
 }
 // Farbe nach Anzahl Durchgänge: 0 rot (offen), 1 hellgrün, 2–3 dunkelgrün, ab OVER gelb (zu oft)
 const OVER = 4, PASS_MAX = 250;
+// Farben der Blick-Karte (Stilblatt Ben, Grafik, Variante C): deckend, offen = dunkles Petrol
+function mapColor(d, p, n, room){
+  const c = n >= OVER ? [255, 210, 74] : n >= 2 ? [62, 230, 160] : n === 1 ? [42, 143, 108] : room ? [22, 54, 59] : null;
+  if (!c) { d[p+3] = 0; return; }
+  d[p] = c[0]; d[p+1] = c[1]; d[p+2] = c[2]; d[p+3] = 255;
+}
+function mapLayer(w, h){ const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const ctx = cv.getContext('2d'); return {cv, ctx, img: ctx.createImageData(w, h)}; }
 function passColor(d, p, n){
   if (n >= OVER) { d[p]=255; d[p+1]=192; d[p+2]=74; d[p+3]=200; }
   else if (n >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
@@ -91,7 +100,8 @@ function paint(x, z, t){
     if (n <= 2 || n === OVER) { setPixel(i); changed = true; }
   }
   if (changed) { const c0 = Math.max(0, cc - rc), r0 = Math.max(0, cr - rc);   // nur den veränderten Ausschnitt neu zeichnen
-    g.ctx.putImageData(g.img, 0, 0, c0, r0, Math.min(g.cols, cc + rc + 1) - c0, Math.min(g.rows, cr + rc + 1) - r0); g.tex.needsUpdate = true; updatePct(); }
+    const w = Math.min(g.cols, cc + rc + 1) - c0, h = Math.min(g.rows, cr + rc + 1) - r0;
+    g.ctx.putImageData(g.img, 0, 0, c0, r0, w, h); g.tex.needsUpdate = true; g.map.ctx.putImageData(g.map.img, 0, 0, c0, r0, w, h); updatePct(); }
 }
 
 // Gleichmäßig = Anteil 2–3x gesaugt, zu oft = ab OVER; mit Raum bezogen auf den Raum, ohne Raum auf die gesaugte Fläche
@@ -121,7 +131,7 @@ $('clear').onclick = () => {
   if (!S.grid) return;
   S.grid.painted.fill(0); S.grid.passes.fill(0); S.grid.seen.fill(-1e9); S.grid.done = 0; S.grid.thor = 0; S.grid.even = 0; S.grid.over = 0;
   for (let i = 0; i < S.grid.inside.length; i++) setPixel(i);
-  S.grid.ctx.putImageData(S.grid.img, 0, 0); S.grid.tex.needsUpdate = true; updatePct();
+  S.grid.ctx.putImageData(S.grid.img, 0, 0); S.grid.tex.needsUpdate = true; S.grid.map.ctx.putImageData(S.grid.map.img, 0, 0); updatePct();
 };
 function resetRoom(){
   roundReset();
@@ -158,7 +168,7 @@ function freeChunk(kx, kz, make){
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CH * CELL, CH * CELL).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({map: tex, transparent: true, depthWrite: false}));
   mesh.position.set((kx + .5) * CH * CELL, S.floorY + 0.001, (kz + .5) * CH * CELL); scene.add(mesh);
-  ch = {passes: new Uint8Array(n), seen: new Float64Array(n).fill(-1e9), ctx, img, tex, mesh, dirty: false};
+  ch = {passes: new Uint8Array(n), seen: new Float64Array(n).fill(-1e9), ctx, img, tex, mesh, dirty: false, map: mapLayer(CH, CH)};
   S.free.chunks.set(key, ch); return ch;
 }
 function freePaint(x, z, t){
@@ -175,9 +185,10 @@ function freePaint(x, z, t){
     countPass(S.free, n);
     if (n > 2 && n !== OVER) continue;
     passColor(ch.img.data, i * 4, n);           // Bildzeile 0 = kleinste z, wie beim Raum-Raster
+    mapColor(ch.map.img.data, i * 4, n, false);
     touched.add(ch); changed = true;
   }
-  for (const ch of touched) { ch.ctx.putImageData(ch.img, 0, 0); ch.tex.needsUpdate = true; }
+  for (const ch of touched) { ch.ctx.putImageData(ch.img, 0, 0); ch.tex.needsUpdate = true; ch.map.ctx.putImageData(ch.map.img, 0, 0); }
   if (changed) updatePct();
 }
 export {inPoly, setPixel, OVER, PASS_MAX, passColor, countPass, paint, updatePct, sizes, resetRoom, nozzleAt, CH, startFree, freeClear, freeChunk, freePaint};
