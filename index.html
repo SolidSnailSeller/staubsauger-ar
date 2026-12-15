@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Saug-AR Prototyp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /*
 VOICE: knapp, freundlich, ein Werkzeug zum Ausprobieren
@@ -40,6 +42,7 @@ button:disabled{opacity:.4}
 #hud.idle #status{display:none}
 #tapHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);border-radius:12px;padding:4px 12px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
 #hud.idle #tapHint{animation:hint 4s forwards}@keyframes hint{0%{opacity:0}15%,75%{opacity:.85}100%{opacity:0}}
+#bottom.calib button:not(#calibCancel){display:none!important}
 #bottom button{flex:1 1 30%;min-height:42px;padding:6px 8px;font-size:15px}
 .hide{display:none!important}
 #floats{position:absolute;left:0;right:0;top:38%;text-align:center;pointer-events:none}
@@ -47,7 +50,34 @@ button:disabled{opacity:.4}
 .fl.up{color:var(--mint)}.fl.hero{color:var(--coral);top:60px}
 @keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
 #test{width:100%}
+#recbox{margin:14px 0;padding:10px 12px;border-radius:14px;background:#16233a;font-size:15px;display:flex;flex-direction:column;gap:8px}
+#recbox input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
+#recbox .link{color:var(--mint);cursor:pointer;text-decoration:underline}
+#recDot{position:absolute;right:16px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--coral);animation:blink 1.4s infinite;pointer-events:none}
+@keyframes blink{50%{opacity:.25}}
 #hud.idle.idleAll #top{opacity:0;pointer-events:none}
+/* Blick-Karte */
+#map{position:absolute;inset:0;background:#061416;pointer-events:none;--edge:transparent;--ew:0px}
+#map::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 var(--ew) var(--edge);transition:box-shadow .3s}
+#map[data-edge=green]{--edge:#3ee6a0;--ew:10px}#map[data-edge=yellow]{--edge:#ffd24a;--ew:16px}#map[data-edge=orange]{--edge:#ff9a3c;--ew:22px}#map[data-edge=red]{--edge:#ff4a4a;--ew:30px}
+#map[data-edge=red]::after{animation:redblink 1s steps(1) infinite}@keyframes redblink{50%{opacity:.2}}
+#mapCv{position:absolute;inset:0;width:100%;height:100%}
+#mapHead{position:absolute;left:0;right:0;top:22px;text-align:center}
+#mapPct{font:800 22vw/.9 'Baloo 2',system-ui,sans-serif;color:#fff}
+#mapArea{font:400 16px/1.35 'Nunito Sans',system-ui,sans-serif;color:#cfe7e6;margin-top:2px;padding:0 64px}
+#mapMenu{position:absolute;right:22px;top:22px;min-height:44px;width:48px;padding:0;background:#26364f;color:var(--ink);font-size:22px;pointer-events:auto}
+#pauseBtn{position:absolute;left:24px;right:24px;bottom:24px;height:22vh;border-radius:22px;background:#0f5c63;color:#fff;border:1.5px solid rgba(255,255,255,.85);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#pauseBtn b{font:800 32px/1.1 'Baloo 2',system-ui,sans-serif}#pauseBtn small{font-size:14px;font-weight:600}
+#pauseBtn i{position:absolute;left:0;bottom:0;height:8px;width:0;background:#fff}
+#pauseBtn.holding i{width:100%;transition:width 1.5s linear}
+#mapEnd{position:absolute;left:24px;right:24px;top:30%;background:var(--panel);border-radius:18px;padding:18px;text-align:center;pointer-events:auto;font-size:17px}
+#mapEnd b{font-size:44px;color:var(--mint)}#mapEnd button{margin-top:12px;width:100%}
+#mapGold{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 30px #ffc04a}
+#mapGold.go{animation:gold 2.4s ease-out}@keyframes gold{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+#hud.mapOn #top{display:none}
+#hud.mapOn #bottom{display:none}
+#hud.mapOn.menuOpen #bottom{display:flex;opacity:1;pointer-events:auto;bottom:auto;top:80px;background:var(--panel);border-radius:16px;padding:10px;z-index:2}
+#hud.mapOn #floats,#hud.mapOn #warn{z-index:3}
 #warn{position:absolute;left:12px;right:12px;top:45%;background:rgba(255,107,90,.92);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 </style>
 </head>
@@ -65,6 +95,11 @@ button:disabled{opacity:.4}
   <button id="start" disabled>Prüfe AR …</button>
   <p id="msg"></p>
   <button id="test" class="sec">Ohne AR testen (Maus = Düse)</button>
+  <div id="recbox">
+    <label><input type="checkbox" id="recOn"> Saugrunde aufnehmen (für Tests)</label>
+    <button id="recSave" class="hide">Aufnahme sichern</button>
+    <label id="recPlayL" class="link">Aufnahme abspielen …<input type="file" id="recPlay" accept=".json,application/json,text/plain" hidden></label>
+  </div>
   <p style="font-size:14px"><a href="anleitung.html" style="color:var(--mint)">Anleitung</a>: Ablauf, Handyhalterung, bekannte Grenzen.</p>
   <p style="font-size:14px"><a href="einstellungen.html" style="color:var(--mint)">Spielwerte einstellen</a>: Heldengröße, Bodenraster, Ablaufen, Ausblenden.</p>
   <p style="font-size:14px"><a href="marker.html" style="color:var(--mint)">Marker zum Ausdrucken</a>: damit merkt sich die App deinen Raum, und du musst ihn nicht jedes Mal neu abstecken.</p>
@@ -82,6 +117,15 @@ button:disabled{opacity:.4}
   <div id="warn" class="hide">Tracking verloren. Handy langsam bewegen, Kamera nicht verdecken, für Licht sorgen.</div>
   <div id="tapHint">Antippen zeigt die Bedienung</div>
   <div id="floats"></div>
+  <div id="recDot" class="hide"></div>
+  <div id="map" class="hide">
+    <canvas id="mapCv"></canvas>
+    <div id="mapHead"><div id="mapPct">–</div><div id="mapArea"></div></div>
+    <button id="mapMenu" aria-label="Menü">☰</button>
+    <button id="pauseBtn"><b>Pause</b><small>1,5 s halten: Ende</small><i></i></button>
+    <div id="mapEnd" class="hide"><div id="mapEndTxt"></div><button id="mapGoOn">Weiter saugen</button></div>
+    <div id="mapGold"></div>
+  </div>
   <div id="bottom">
     <button id="walk" class="sec hide">Wände ablaufen</button>
     <button id="walkEnd" class="hide" disabled>Ablaufen fertig</button>
@@ -93,6 +137,8 @@ button:disabled{opacity:.4}
     <button id="undo" class="sec">Ecke zurück</button>
     <button id="done" disabled>Fläche fertig</button>
     <button id="mode" class="sec hide">Punkt: Blickrichtung</button>
+    <button id="calib" class="sec hide">Düse einmessen</button>
+    <button id="calibCancel" class="sec hide">Abbrechen</button>
     <button id="brush" class="sec hide">Düse: 30 cm</button>
     <button id="clear" class="sec hide">Neu saugen</button>
     <button id="reset" class="sec hide">Fläche neu</button>
@@ -100,851 +146,15 @@ button:disabled{opacity:.4}
     <button id="loadRoom" class="sec hide">Raum laden</button>
     <button id="markerDone" class="hide">Fertig</button>
     <button id="markerCancel" class="sec hide">Abbrechen</button>
+    <button id="viewMap" class="hide">Karte</button>
+    <button id="recHud" class="sec hide">Aufnahme sichern</button>
     <button id="exit" class="sec">Beenden</button>
   </div>
 </div>
 
 <script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
-<script type="module">
-import * as THREE from 'three';
-import {loadSettings} from './settings.js';
-const CFG = loadSettings();
-// Nur Bewegen und Saugen: Raum über die Ränder ablaufen (oder Ecken antippen / Raum laden), dann saugen.
-// FREE = ohne Raum saugen (Fläche entsteht beim Saugen, Anzeige in m²). Monster kommen später neu dazu.
-let FREE = false;
-
-const $ = id => document.getElementById(id);
-const startBtn = $('start'), msg = $('msg'), hud = $('hud'), statusEl = $('status');
-
-// ---------- Szene ----------
-const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
-renderer.setPixelRatio(window.devicePixelRatio);
-renderer.setSize(innerWidth, innerHeight);
-renderer.xr.enabled = true;
-renderer.xr.setReferenceSpaceType('local');
-document.body.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.01, 30);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 3, 2); scene.add(sun);
-
-function ring(r1, r2, color){
-  const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 40).rotateX(-Math.PI/2),
-    new THREE.MeshBasicMaterial({color, transparent:true, opacity:.9, depthTest:false}));
-  m.renderOrder = 10; m.visible = false; scene.add(m); return m;
-}
-const reticle = ring(0.07, 0.09, 0xffffff);
-const nozzle = ring(0.13, 0.15, 0x3ee6a0);
-
-const cornerGroup = new THREE.Group(); scene.add(cornerGroup);
-const lineMat = new THREE.LineBasicMaterial({color:0xffffff, depthTest:false});
-let outline = null;
-
-// ---------- Zustand ----------
-const CELL = CFG.cellCm / 100; // Rastergröße (Standard 1 cm, einstellbar)
-let phase = 'search';       // search -> corners -> clean
-let floorY = null;
-let corners = [];           // {x,z}
-let grid = null;            // {minX,minZ,cols,rows,inside,painted,passes,seen,total,done,thor,tex,ctx,img,mesh}
-const PASS_GAP = CFG.passGap;       // ms: so lange weg, dann zählt das nächste Drüberfahren als neuer Durchgang
-let testMode = false;
-let brushR = 0.15;          // Radius = halbe Düsenbreite
-let aimMode = 'look';       // 'look' = wo die Kamera hinzeigt, 'below' = senkrecht unter dem Handy
-let hitSource = null, session = null;
-const hitPos = new THREE.Vector3();
-let hitOk = false;
-
-// ---------- Start ----------
-(async () => {
-  if (!window.isSecureContext) { msg.textContent = 'Die Seite muss über https:// geöffnet werden.'; startBtn.textContent='AR nicht verfügbar'; return; }
-  if (!navigator.xr) { msg.textContent = /iPhone|iPad/.test(navigator.userAgent) ? 'Auf iPhone und iPad gibt es im Browser leider kein WebXR-AR. Bitte ein Android-Handy mit Chrome nutzen.' : 'Dieser Browser kennt kein WebXR. Bitte Chrome auf einem Android-Handy nutzen.'; startBtn.textContent='AR nicht verfügbar'; return; }
-  let ok = false;
-  try { ok = await navigator.xr.isSessionSupported('immersive-ar'); } catch(e) {}
-  if (!ok) { msg.textContent = 'AR wird hier nicht unterstützt. Ist „Google Play-Dienste für AR“ installiert?'; startBtn.textContent='AR nicht verfügbar'; return; }
-  startBtn.disabled = false; startBtn.textContent = 'AR starten';
-})();
-
-startBtn.onclick = async () => {
-  try {
-    session = await navigator.xr.requestSession('immersive-ar', {
-      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay','camera-access'], domOverlay:{root:hud}
-    });
-  } catch(e) {
-    msg.textContent = e.name === 'NotAllowedError' || e.name === 'SecurityError'
-      ? 'AR wurde nicht erlaubt. Bitte der Seite den Kamerazugriff erlauben (Schloss-Symbol neben der Adresse → Berechtigungen) und erneut tippen.'
-      : e.name === 'NotSupportedError' ? 'AR wird auf diesem Gerät nicht unterstützt. Sind „Google Play-Dienste für AR“ installiert und aktuell?'
-      : 'AR konnte nicht starten: ' + e.message;
-    session = null; return;
-  }
-  msg.textContent = '';
-  hud.classList.add('on');
-  // Chrome zeigt beim Start unten einige Sekunden eine graue Vollbild-Meldung: Knöpfe solange höher
-  $('bottom').classList.add('lift'); setTimeout(() => $('bottom').classList.remove('lift'), 10000);
-  renderer.xr.setSession(session);
-  try {
-    const viewer = await session.requestReferenceSpace('viewer');
-    hitSource = await session.requestHitTestSource({space: viewer});
-  } catch(e) {
-    msg.textContent = 'Bodenerkennung konnte nicht starten: ' + e.message; session.end(); return;
-  }
-  camAccess = !!(session.enabledFeatures && session.enabledFeatures.includes('camera-access'));
-  if (phase === 'search' && !grid && !free && !corners.length) startWalk();   // Standard: erst die Ränder abfahren
-  updateUI();
-  session.addEventListener('select', onSelect);
-  session.addEventListener('end', () => {
-    hud.classList.remove('on'); hitSource = null; session = null; glBinding = null; camFb = null;
-    msg.textContent = 'AR beendet. Mit „AR starten“ geht es weiter (Raum und gesaugte Fläche bleiben bis zum Neuladen der Seite).';
-  });
-  if (!session.domOverlayState) statusEl.textContent += ' (Knöpfe evtl. nicht sichtbar)';
-};
-
-// Tippen auf Knöpfe soll keine Ecke setzen
-hud.addEventListener('beforexrselect', e => { if (e.target.closest('button,#result')) e.preventDefault(); });
-
-// ---------- Ecken setzen ----------
-function onSelect(){
-  if (uiWake() || performance.now() - uiWokeAt < 350) return;   // Tippen holt nur die Bedienung zurück
-  if (phase === 'walk' || phase === 'walkPreview') return;
-  if (phase === 'marker') { markerTap(); return; }
-  if (phase === 'clean' || !hitOk) return;
-  if (FREE) { floorY = hitPos.y; startFree(); return; }
-  if (floorY === null) floorY = hitPos.y;
-  corners.push({x:hitPos.x, z:hitPos.z});
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2),
-    new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
-  dot.renderOrder = 11; dot.position.set(hitPos.x, floorY + 0.002, hitPos.z); cornerGroup.add(dot);
-  phase = 'corners';
-  drawOutline(); updateUI();
-}
-
-function drawOutline(){
-  if (outline) { scene.remove(outline); outline.geometry.dispose(); outline = null; }
-  if (corners.length < 2) return;
-  const pts = corners.map(c => new THREE.Vector3(c.x, floorY + 0.003, c.z));
-  if (corners.length > 2) pts.push(pts[0].clone());
-  outline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat);
-  outline.renderOrder = 9; scene.add(outline);
-}
-
-$('undo').onclick = () => {
-  if (!corners.length) return;
-  corners.pop(); cornerGroup.remove(cornerGroup.children.at(-1));
-  if (!corners.length) { floorY = null; phase = 'search'; }
-  drawOutline(); updateUI();
-};
-
-function inPoly(x, z){
-  let inside = false;
-  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
-    const a = corners[i], b = corners[j];
-    if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
-$('done').onclick = () => {
-  if (corners.length < 3) return;
-  const xs = corners.map(c => c.x), zs = corners.map(c => c.z);
-  const minX = Math.min(...xs), minZ = Math.min(...zs);
-  const cols = Math.max(1, Math.ceil((Math.max(...xs) - minX) / CELL));
-  const rows = Math.max(1, Math.ceil((Math.max(...zs) - minZ) / CELL));
-  const inside = new Uint8Array(cols * rows), painted = new Uint8Array(cols * rows);
-  const passes = new Uint8Array(cols * rows), seen = new Float64Array(cols * rows).fill(-1e9);
-  let total = 0;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
-    if (inPoly(minX + (c + .5) * CELL, minZ + (r + .5) * CELL)) { inside[r*cols+c] = 1; total++; }
-  if (!total) { statusEl.textContent = 'Fläche zu klein. Bitte Ecken neu setzen.'; return; }
-  if (cols * rows > 1.5e6) { statusEl.textContent = 'Fläche zu groß für das ' + CFG.cellCm + '-cm-Raster. In den Spielwerten ein gröberes Raster wählen oder kleiner abstecken.'; return; }
-  const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
-  const ctx = cv.getContext('2d'); const img = ctx.createImageData(cols, rows);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  const geo = new THREE.PlaneGeometry(cols * CELL, rows * CELL).rotateX(-Math.PI/2);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
-  mesh.position.set(minX + cols*CELL/2, floorY + 0.001, minZ + rows*CELL/2);
-  scene.add(mesh);
-  grid = {minX, minZ, cols, rows, inside, painted, passes, seen, total, done:0, thor:0, even:0, over:0, tex, ctx, img, mesh};
-  for (let i = 0; i < inside.length; i++) setPixel(i);
-  ctx.putImageData(img, 0, 0); tex.needsUpdate = true;
-  phase = 'clean'; reticle.visible = false; updateUI(); updatePct();
-};
-
-// Bildzeile 0 = kleinste z (Plane nach rotateX(-90°) + flipY der Textur)
-function setPixel(i){
-  const c = i % grid.cols, r = (i / grid.cols) | 0;
-  const p = (r * grid.cols + c) * 4, d = grid.img.data;
-  if (!grid.inside[i]) { d[p+3] = 0; return; }
-  passColor(d, p, grid.passes[i]);
-}
-// Farbe nach Anzahl Durchgänge: 0 rot (offen), 1 hellgrün, 2–3 dunkelgrün, ab OVER gelb (zu oft)
-const OVER = 4, PASS_MAX = 250;
-function passColor(d, p, n){
-  if (n >= OVER) { d[p]=255; d[p+1]=192; d[p+2]=74; d[p+3]=200; }
-  else if (n >= 2) { d[p]=20; d[p+1]=170; d[p+2]=95; d[p+3]=210; }
-  else if (n === 1) { d[p]=62; d[p+1]=230; d[p+2]=160; d[p+3]=150; }
-  else { d[p]=255; d[p+1]=107; d[p+2]=90; d[p+3]=70; }
-}
-// Ein neuer Durchgang über eine Zelle: Zähler für Fläche, gründlich (≥2), gleichmäßig (2–3) und zu oft (≥OVER)
-function countPass(st, n){
-  if (n === 1) st.done++;
-  else if (n === 2) { st.thor++; st.even++; }
-  else if (n === OVER) { st.even--; st.over++; }
-}
-
-function paint(x, z, t){
-  if (free) { freePaint(x, z, t); return; }
-  const g = grid, rc = Math.ceil(brushR / CELL);
-  const cc = Math.floor((x - g.minX) / CELL), cr = Math.floor((z - g.minZ) / CELL);
-  let changed = false;
-  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) {
-    if (r < 0 || c < 0 || r >= g.rows || c >= g.cols) continue;
-    const i = r * g.cols + c;
-    if (!g.inside[i]) continue;
-    const dx = g.minX + (c + .5) * CELL - x, dz = g.minZ + (r + .5) * CELL - z;
-    if (dx*dx + dz*dz > brushR*brushR) continue;
-    const fresh = t - g.seen[i] > PASS_GAP; g.seen[i] = t;
-    if (!fresh || g.passes[i] >= PASS_MAX) continue;
-    const n = ++g.passes[i];
-    if (n === 1) g.painted[i] = 1;
-    countPass(g, n);
-    if (n <= 2 || n === OVER) { setPixel(i); changed = true; }
-  }
-  if (changed) { const c0 = Math.max(0, cc - rc), r0 = Math.max(0, cr - rc);   // nur den veränderten Ausschnitt neu zeichnen
-    g.ctx.putImageData(g.img, 0, 0, c0, r0, Math.min(g.cols, cc + rc + 1) - c0, Math.min(g.rows, cr + rc + 1) - r0); g.tex.needsUpdate = true; updatePct(); }
-}
-
-// Gleichmäßig = Anteil 2–3x gesaugt, zu oft = ab OVER; mit Raum bezogen auf den Raum, ohne Raum auf die gesaugte Fläche
-function updatePct(){
-  const st = free || grid, base = st ? (free ? Math.max(1, free.done) : grid.total) : 1;
-  const extra = !st ? '' : ' · gleichmäßig ' + Math.floor(st.even / base * 100) + ' %' + (st.over / base >= 0.005 ? ' · zu oft ' + Math.round(st.over / base * 100) + ' %' : '');
-  $('bar').classList.toggle('hide', FREE);
-  if (FREE) {
-    $('pct').textContent = free ? m2(free.done * CELL * CELL) + ' m²' : '–';
-    $('area').textContent = free ? 'gesaugt' + extra : '';
-  } else {
-    const p = grid ? grid.done / grid.total * 100 : 0;
-    $('pct').textContent = grid ? Math.floor(p) + ' %' : '–';
-    $('barfill').style.width = p + '%';
-    $('area').textContent = !grid ? '' : (grid.done*CELL*CELL).toFixed(1) + ' von ' + (grid.total*CELL*CELL).toFixed(1) + ' m²' + extra;
-  }
-}
-
-$('mode').onclick = () => {
-  aimMode = aimMode === 'look' ? 'below' : 'look';
-  $('mode').textContent = aimMode === 'look' ? 'Punkt: Blickrichtung' : 'Punkt: unter dem Handy';
-};
-const sizes = [0.20, 0.30, 0.40];
-$('brush').onclick = () => {
-  const w = sizes[(sizes.indexOf(Math.round(brushR*200)/100) + 1) % sizes.length];
-  brushR = w / 2; $('brush').textContent = 'Düse: ' + Math.round(w*100) + ' cm';
-  nozzle.scale.setScalar(brushR / 0.15);
-};
-$('clear').onclick = () => {
-  if (free) { freeClear(); updatePct(); return; }
-  if (!grid) return;
-  grid.painted.fill(0); grid.passes.fill(0); grid.seen.fill(-1e9); grid.done = 0; grid.thor = 0; grid.even = 0; grid.over = 0;
-  for (let i = 0; i < grid.inside.length; i++) setPixel(i);
-  grid.ctx.putImageData(grid.img, 0, 0); grid.tex.needsUpdate = true; updatePct();
-};
-function resetRoom(){
-  if (grid) { scene.remove(grid.mesh); grid.mesh.geometry.dispose(); grid.tex.dispose(); grid = null; }
-  if (free) { freeClear(); free = null; }
-  corners = []; cornerGroup.clear(); floorY = testMode ? 0 : null; drawOutline(); walkHide();
-  phase = 'search'; nozzle.visible = false; FREE = false; updateUI(); updatePct();
-}
-$('reset').onclick = () => { resetRoom(); startWalk(); };
-$('exit').onclick = () => testMode ? location.reload() : session && session.end();
-
-function updateUI(){
-  const clean = phase === 'clean', marker = phase === 'marker', setup = phase === 'search' || phase === 'corners';
-  const walking = phase === 'walk', preview = phase === 'walkPreview';
-  for (const id of ['undo','done','walk']) $(id).classList.toggle('hide', !setup || FREE);
-  for (const id of ['brush','clear','reset','saveRoom']) $(id).classList.toggle('hide', !clean || (FREE && id === 'saveRoom'));
-  $('reset').textContent = FREE ? 'Raum festlegen' : 'Raum neu';
-  $('mode').classList.toggle('hide', !clean && !walking);
-  $('walkEnd').classList.toggle('hide', !walking);
-  for (const id of ['walkOk','walkTol','walkAgain']) $(id).classList.toggle('hide', !preview);
-  $('walkCancel').classList.toggle('hide', !walking && !preview);
-  $('walkCancel').textContent = walking ? 'Ecken antippen' : 'Abbrechen';
-  $('noRoom').classList.toggle('hide', !(walking || setup) || FREE);
-  $('loadRoom').classList.toggle('hide', marker || preview || FREE);
-  $('saveRoom').disabled = corners.length < 3;
-  for (const id of ['markerCancel','markerDone']) $(id).classList.toggle('hide', !marker);
-  $('cleanbox').classList.toggle('hide', !clean);
-  $('done').disabled = corners.length < 3;
-  if (marker) markerStatus();
-  else if (walking) walkStatus();
-  else if (preview) return;
-  else if (phase === 'search' && FREE) statusEl.textContent = 'Handy schwenken, bis der Ring auf dem Boden liegt, dann tippen und lossaugen.';
-  else if (phase === 'search') statusEl.textContent = 'Ring auf eine Raumecke am Boden setzen und tippen, oder „Wände ablaufen“.';
-  else if (phase === 'corners') statusEl.textContent = corners.length + ' Ecke(n) gesetzt. Nächste Ecke antippen' + (corners.length >= 3 ? ' oder „Fläche fertig“.' : '.');
-  else if (FREE) statusEl.textContent = 'Ohne Raum: einfach lossaugen. Jede Stelle zwei- bis dreimal, dann wird sie dunkelgrün.';
-  else statusEl.textContent = 'Saugen: jede Stelle zwei- bis dreimal (dunkelgrün). Gelb heißt zu oft.';
-}
-
-// ---------- Figuren (Grafiken aus „Pocket Dungeon Crawler“) ----------
-const BASE_H = 0.01;                       // Sockelhöhe
-const texLoader = new THREE.TextureLoader();
-function loadTex(name){ const t = texLoader.load('assets/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
-const TEX = {hero: loadTex('held')};
-const ASPECT = {hero: 400/377};
-
-// Aufrechtes Bild, Fußpunkt unten in der Mitte; dreht sich später nur um die Hochachse zur Kamera
-function standee(key, h, color = 0xffffff){
-  const w = h * ASPECT[key];
-  const geo = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0);
-  const mat = new THREE.MeshBasicMaterial({map:TEX[key], color, transparent:true, alphaTest:0.4, side:THREE.DoubleSide});
-  const mesh = new THREE.Mesh(geo, mat); mesh.userData.w = w; return mesh;
-}
-
-// Runder Sockel wie bei Tabletop-Figuren, mit farbigem Rand
-function makeBase(r, rimColor){
-  const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, BASE_H, 32), new THREE.MeshStandardMaterial({color:0x2b2f38, roughness:.8}));
-  disc.position.y = BASE_H / 2; g.add(disc);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:rimColor}));
-  rim.position.y = BASE_H + 0.0005; g.add(rim);
-  g.userData.rim = rim; return g;
-}
-function buzz(ms){ /* ms: Zahl oder Muster */ if (navigator.vibrate) navigator.vibrate(ms); }
-function floatText(txt, who){
-  const d = document.createElement('div'); d.className = 'fl ' + who; d.textContent = txt;
-  $('floats').appendChild(d); setTimeout(() => d.remove(), 1200);
-}
-function viewCam(){ return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
-
-// Fläche eines Vielecks (x/z) in m²
-function polyArea(pts){ let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x + pts[i].x) * (pts[j].z - pts[i].z); return Math.abs(a / 2); }
-
-// ---------- Raum durch Ablaufen der Wände aufnehmen ----------
-// Der Düsenring fährt einmal an allen Wänden entlang. Die Spur wird aufgezeichnet. Zurück am
-// gelben Startkreis (oder mit „Ablaufen fertig“) wird sie zu einem Vieleck mit geraden Wänden
-// vereinfacht (Douglas-Peucker). Abgerundete Ecken, wo die Düse nicht hinkommt, werden zur
-// spitzen Ecke verlängert. Danach Vorschau: übernehmen, Glättung ändern oder nochmal.
-const WALK_MAX = 20000, WALK_STEP = 0.02, WALK_CLOSE = 0.25, WALK_TOLS = [0.03, 0.05, 0.08, 0.12];
-let walkPts = [], walkLen = 0, walkAway = false, walkPoly = [], walkTol = CFG.walkTol / 100;
-// Spur als flaches Band auf dem Boden (WebGL-Linien sind immer nur 1 Pixel dünn)
-const WALK_W = 0.025;                         // Bandbreite in m
-const walkBuf = new Float32Array(WALK_MAX * 6);   // je Punkt ein linker und ein rechter Randpunkt
-const walkIdx = new Uint32Array((WALK_MAX - 1) * 6);
-for (let i = 0; i < WALK_MAX - 1; i++) { const a = i * 2; walkIdx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6); }
-const walkGeo = new THREE.BufferGeometry(); walkGeo.setAttribute('position', new THREE.BufferAttribute(walkBuf, 3));
-walkGeo.setIndex(new THREE.BufferAttribute(walkIdx, 1)); walkGeo.setDrawRange(0, 0);
-const walkLine = new THREE.Mesh(walkGeo, new THREE.MeshBasicMaterial({color:0xffc04a, depthTest:false, transparent:true, side:THREE.DoubleSide}));
-walkLine.renderOrder = 9; walkLine.frustumCulled = false; walkLine.visible = false; scene.add(walkLine);
-const walkStart = ring(WALK_CLOSE - 0.015, WALK_CLOSE, 0xffc04a);
-const walkGroup = new THREE.Group(); scene.add(walkGroup);
-const m2 = v => v.toFixed(1).replace('.', ',');
-
-function walkHide(){ walkLine.visible = false; walkStart.visible = false; walkGroup.clear(); walkPts = []; walkPoly = []; }
-function startWalk(){
-  corners = []; cornerGroup.clear(); drawOutline(); walkHide();
-  walkLen = 0; walkAway = false; walkGeo.setDrawRange(0, 0);
-  walkLine.visible = true; walkLine.material.opacity = 1;
-  phase = 'walk'; reticle.visible = false; updateUI();
-}
-function walkAdd(x, z){
-  const last = walkPts.at(-1);
-  if (last) { const d = Math.hypot(x - last.x, z - last.z); if (d < WALK_STEP) return; walkLen += d; }
-  if (walkPts.length >= WALK_MAX) return;
-  walkPts.push({x, z});
-  const i = walkPts.length - 1;
-  if (i > 0) {
-    const p = walkPts[i - 1], L = Math.hypot(x - p.x, z - p.z) || 1;
-    const ox = -(z - p.z) / L * WALK_W / 2, oz = (x - p.x) / L * WALK_W / 2, y = floorY + 0.004;
-    const setPair = (k, px, pz) => walkBuf.set([px + ox, y, pz + oz, px - ox, y, pz - oz], k * 6);
-    if (i === 1) setPair(0, p.x, p.z);
-    setPair(i, x, z);
-  }
-  walkGeo.setDrawRange(0, Math.max(0, walkPts.length - 1) * 6); walkGeo.attributes.position.needsUpdate = true;
-  if (i === 0) { walkStart.position.set(x, floorY + 0.003, z); walkStart.visible = true; }
-  const s = walkPts[0], ds = Math.hypot(x - s.x, z - s.z);
-  if (ds > WALK_CLOSE * 2.4) walkAway = true;
-  if (walkAway && walkLen > 1.5 && ds < WALK_CLOSE) { buzz([60, 40, 60]); finishWalk(true); return; }
-  walkStatus(ds);
-}
-function walkStatus(ds){
-  $('walkEnd').disabled = walkPts.length < 10;
-  if (floorY === null) { statusEl.textContent = 'Erst Boden suchen: Handy langsam schwenken.'; return; }
-  const goal = 'geht das Saugen los';
-  statusEl.textContent = !walkPts.length ? 'Ränder abfahren: Düsenring an eine Wand setzen und langsam an allen Wänden entlangfahren. Zurück am Start ' + goal + '.'
-    : 'Aufgenommen: ' + m2(walkLen) + ' m. Weiter an der Wand entlang. Zurück im gelben Kreis ' + goal + (walkAway && ds !== undefined ? ' (noch ' + m2(ds) + ' m).' : '.');
-}
-// auto = zurück im Startkreis: Ecken gleich übernehmen (wenn sie passen), sonst Vorschau
-function finishWalk(auto){
-  if (walkPts.length < 10 || walkLen < 1) { floatText('Spur zu kurz', 'hero'); return; }
-  phase = 'walkPreview'; walkStart.visible = false; nozzle.visible = false; walkLine.material.opacity = 0.45;
-  updateUI(); computeWalkPoly();
-  if (auto === true && walkPoly.length >= 3 && polyArea(walkPoly) >= 0.3) $('walkOk').onclick();
-}
-function computeWalkPoly(){
-  walkPoly = simplifyClosed(walkPts, walkTol);
-  walkGroup.clear();
-  const ok = walkPoly.length >= 3;
-  if (ok) {
-    const pts = walkPoly.map(c => new THREE.Vector3(c.x, floorY + 0.005, c.z)); pts.push(pts[0].clone());
-    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0x3ee6a0, depthTest:false}));
-    l.renderOrder = 10; walkGroup.add(l);
-    for (const c of walkPoly) {
-      const d = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0x3ee6a0, depthTest:false}));
-      d.renderOrder = 11; d.position.set(c.x, floorY + 0.006, c.z); walkGroup.add(d);
-    }
-  }
-  $('walkTol').textContent = 'Glättung: ' + Math.round(walkTol * 100) + ' cm';
-  $('walkOk').disabled = !ok;
-  statusEl.textContent = ok ? walkPoly.length + ' Ecken, ' + m2(polyArea(walkPoly)) + ' m². Passt die grüne Linie zu den Wänden? Dann „Ecken übernehmen“. Zu viele Ecken: Glättung höher.'
-    : 'Aus der Spur ließ sich keine Fläche machen. Bitte „Nochmal“.';
-}
-// Abstand von Punkt p zur Geraden durch a und b
-function lineDist(p, a, b){ const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1e-9; return Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / L; }
-function dpChain(pts, a, b, eps, out){        // fügt die nötigen Punkte zwischen a und b (ohne a, b) an
-  let best = -1, bi = -1;
-  for (let i = a + 1; i < b; i++) { const d = lineDist(pts[i], pts[a], pts[b]); if (d > best) { best = d; bi = i; } }
-  if (best > eps) { dpChain(pts, a, bi, eps, out); out.push(pts[bi]); dpChain(pts, bi, b, eps, out); }
-}
-function lineHit(a, b, c, d){                 // Schnittpunkt der Geraden a-b und c-d
-  const r = {x: b.x - a.x, z: b.z - a.z}, s = {x: d.x - c.x, z: d.z - c.z}, den = r.x * s.z - r.z * s.x;
-  if (Math.abs(den) < 1e-9) return null;
-  const t = ((c.x - a.x) * s.z - (c.z - a.z) * s.x) / den;
-  return {x: a.x + r.x * t, z: a.z + r.z * t};
-}
-function simplifyClosed(pts, eps){
-  if (pts.length < 3) return [];
-  let far = 1, fd = -1;                       // geschlossen: Start und weitester Punkt teilen die Spur in zwei Hälften
-  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[0].x, pts[i].z - pts[0].z); if (d > fd) { fd = d; far = i; } }
-  // Über den Start hinaus gefahren? Spur dort abschneiden, wo sie dem Start am nächsten kommt
-  let cut = pts.length - 1, cd = Infinity;
-  for (let i = Math.floor(pts.length * 0.7); i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[0].x, pts[i].z - pts[0].z); if (d < cd) { cd = d; cut = i; } }
-  if (cd < 0.3) pts = pts.slice(0, cut + 1);
-  if (far > cut) far = Math.floor(cut / 2);
-  const ring = pts.concat([pts[0]]);
-  let out = [ring[0]]; dpChain(ring, 0, far, eps, out); out.push(ring[far]); dpChain(ring, far, ring.length - 1, eps, out);
-  const cutMax = Math.max(eps * 2.5, 0.12);   // so weit schneidet die Spur eine Ecke höchstens ab
-  for (let changed = true, guard = 0; changed && guard < 500; guard++) {
-    changed = false;
-    const n = out.length; if (n <= 3) break;
-    for (let i = 0; i < n; i++) {
-      const a = out[(i + n - 1) % n], b = out[i], c = out[(i + 1) % n], d = out[(i + 2) % n];
-      // Punkt fast auf der Geraden (z. B. der Startpunkt mitten an einer Wand): weg damit
-      if (lineDist(b, a, c) < eps) { out.splice(i, 1); changed = true; break; }
-      // schräge Kante b-c an einer Ecke, weil die Düse nicht ganz hineinkam: Wände bis zum Schnitt verlängern
-      const x = n > 3 && lineHit(a, b, c, d);
-      if (!x) continue;
-      const ahead = (x.x - b.x) * (b.x - a.x) + (x.z - b.z) * (b.z - a.z) > -1e-4 && (x.x - c.x) * (c.x - d.x) + (x.z - c.z) * (c.z - d.z) > -1e-4;
-      if (ahead && lineDist(x, b, c) < cutMax && Math.hypot(x.x - b.x, x.z - b.z) < 0.6 && Math.hypot(x.x - c.x, x.z - c.z) < 0.6) {
-        out.splice(i, 1, x); out.splice(out.indexOf(c), 1); changed = true; break;
-      }
-    }
-  }
-  return out.length >= 3 ? out.map(p => ({x: p.x, z: p.z})) : [];
-}
-$('walk').onclick = startWalk;
-$('walkEnd').onclick = () => finishWalk(false);
-$('walkAgain').onclick = startWalk;
-$('walkTol').onclick = () => { walkTol = WALK_TOLS.find(v => v > walkTol + 1e-6) ?? WALK_TOLS[0]; computeWalkPoly(); };
-$('walkCancel').onclick = () => { walkHide(); phase = 'search'; updateUI(); };
-$('walkOk').onclick = () => {
-  if (walkPoly.length < 3) return;
-  corners = walkPoly.map(c => ({x: c.x, z: c.z})); walkHide();
-  for (const c of corners) {
-    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
-    dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
-  }
-  drawOutline(); $('done').onclick();
-  floatText('Raum aufgenommen', 'up');
-};
-// Ohne Raum saugen: Fläche entsteht beim Saugen (früher „Freies Spiel“)
-$('noRoom').onclick = () => {
-  walkHide(); corners = []; cornerGroup.clear(); drawOutline(); FREE = true;
-  if (floorY !== null) startFree(); else { phase = 'search'; updateUI(); }
-};
-
-// ---------- Bedienung automatisch ausblenden ----------
-// Nach CFG.uiHide Sekunden ohne Antippen verschwinden Knöpfe und Hinweistext; der Fortschritt oben bleibt
-// (beim Abstecken verschwindet die ganze Leiste oben). Antippen holt alles zurück.
-// Nicht während Wand-Aufnahme, Vorschau und Marker-Suche. Warnungen und Einblendungen bleiben.
-let uiLastUse = performance.now(), uiIdle = false, uiWokeAt = -1e9;
-function uiWake(){
-  uiLastUse = performance.now();
-  if (!uiIdle) return false;
-  uiIdle = false; hud.classList.remove('idle'); uiWokeAt = uiLastUse; return true;
-}
-function uiCheckIdle(){
-  const may = CFG.uiHide > 0 && hud.classList.contains('on') && (phase === 'clean' || phase === 'search' || phase === 'corners');
-  if (!may) { if (uiIdle) uiWake(); uiLastUse = performance.now(); return; }
-  if (!uiIdle && performance.now() - uiLastUse > CFG.uiHide * 1000) { uiIdle = true; hud.classList.toggle('idleAll', phase !== 'clean'); hud.classList.add('idle'); }
-}
-addEventListener('pointerdown', () => uiWake(), true);
-
-// ---------- Marker: Raum speichern und wieder laden ----------
-// Bis zu 3 ausgedruckte QR-Marker (marker.html, ?nr=2, ?nr=3) liegen fest auf dem Boden.
-// Gespeichert werden die Ecken und alle gesehenen Marker in einem gemeinsamen Raum-Koordinatensystem.
-// Laden: 1 Marker -> Lage aus seiner Mitte und Pfeilrichtung; 2–3 Marker -> Drehung und Lage
-// per Ausgleichsrechnung aus den Marker-Mitten (viel genauer, weil weit auseinander).
-const MARKER_TEXTS = ['SAUG-AR-MARKER-1', 'SAUG-AR-MARKER-2', 'SAUG-AR-MARKER-3'];
-const ROOM_KEY = 'saugArRaum2';
-const HITS_NEEDED = 3;                      // so oft muss ein Marker erkannt werden (wird gemittelt)
-let markerMode = null, manualPts = [], camAccess = false, glBinding = null, camFb = null, scanN = 0;
-let seen = {};                              // id -> {n, cx, cz, fx, fz} aufsummiert
-function savedRoom(){
-  try {
-    const r = JSON.parse(localStorage.getItem(ROOM_KEY));
-    const num = v => typeof v === 'number' && isFinite(v);
-    const ok = r && Array.isArray(r.corners) && r.corners.length >= 3 && r.corners.every(c => num(c.u) && num(c.v))
-      && Array.isArray(r.markers) && r.markers.length && r.markers.every(m => [0, 1, 2].includes(m.id) && num(m.u) && num(m.v) && num(m.du) && num(m.dv));
-    return ok ? r : null;                    // kaputter oder alter Stand wird ignoriert
-  } catch(e) { return null; }
-}
-const rot = (th, u, v) => [Math.cos(th) * u - Math.sin(th) * v, Math.sin(th) * u + Math.cos(th) * v];
-
-function startMarker(mode){
-  if (mode === 'load' && !savedRoom()) { floatText('Noch kein Raum gespeichert', 'hero'); statusEl.textContent = 'Noch kein Raum gespeichert. Erst abstecken, dann „Raum speichern“.'; return; }
-  if (mode === 'save' && corners.length < 3) return;
-  markerMode = mode; manualPts = []; scanN = 0; seen = {}; markerStart = now; autoFailed = false; scanBusy = false;
-  phase = 'marker'; nozzle.visible = false; updateUI(); markerStatus();
-  if (testMode) testMarkerView(true);
-}
-$('saveRoom').onclick = () => startMarker('save');
-$('loadRoom').onclick = () => startMarker('load');
-$('markerCancel').onclick = () => { markerMode = null; if (testMode) testMarkerView(false); if (grid || free) { phase = 'clean'; updateUI(); } else if (corners.length) { phase = 'corners'; updateUI(); } else startWalk(); };
-$('markerDone').onclick = () => finishMarkers();
-
-function found(){ return Object.keys(seen).filter(id => seen[id].n >= HITS_NEEDED).map(Number); }
-function avg(id){ const s = seen[id]; const l = Math.hypot(s.fx, s.fz) || 1; return {cx: s.cx / s.n, cz: s.cz / s.n, fx: s.fx / l, fz: s.fz / l}; }
-
-// Eine Erkennung von Marker id (0..2): Mitte und Vorwärtsrichtung auf dem Boden
-function markerSeen(id, cx, cz, fx, fz, weight = 1){
-  if (!markerMode) return;
-  const l = Math.hypot(fx, fz); if (l < 1e-6) return;
-  const s = seen[id] || (seen[id] = {n: 0, cx: 0, cz: 0, fx: 0, fz: 0});
-  s.n += weight; s.cx += cx * weight; s.cz += cz * weight; s.fx += fx / l * weight; s.fz += fz / l * weight;
-  if (s.n >= HITS_NEEDED && s.n - weight < HITS_NEEDED) { floatText('Marker ' + (id + 1) + ' erkannt', 'up'); buzz(50); }
-  markerStatus();
-  const f = found();
-  if (markerMode === 'save' && f.length === 3) finishMarkers();
-  if (markerMode === 'load') { const want = savedRoom().markers.map(m => m.id); if (want.every(i => f.includes(i))) finishMarkers(); }
-}
-function markerStatus(){
-  if (phase !== 'marker') return;
-  const f = found();
-  const list = [0, 1, 2].map(i => 'M' + (i + 1) + (f.includes(i) ? ' ✓' : seen[i] ? ' …' : ' –')).join('  ');
-  $('markerDone').disabled = !f.length;
-  if (manualPts.length) return;
-  const goal = markerMode === 'save' ? 'Alle ausgelegten Marker nacheinander anschauen, dann „Fertig“.' : 'Gespeicherte Marker nacheinander anschauen (mehr = genauer), dann „Fertig“.';
-  statusEl.textContent = list + ' · ' + goal + (floorY === null ? ' (Erst Boden suchen: Handy schwenken.)' : '')
-    + (autoFailed || !window.jsQR || !(camAccess || testMode) ? ' Von Hand: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil.' : '');
-}
-
-function finishMarkers(){
-  const f = found(); if (!f.length || !markerMode) return;
-  const mode = markerMode; markerMode = null;
-  if (testMode) testMarkerView(false);
-  const M = {}; for (const id of f) M[id] = avg(id);
-  if (mode === 'save') {
-    const a = M[f[0]], th = Math.atan2(a.fz, a.fx);   // Raumsystem = erster Marker
-    const toRoom = (x, z) => rot(-th, x - a.cx, z - a.cz);
-    const room = {
-      corners: corners.map(c => { const [u, v] = toRoom(c.x, c.z); return {u, v}; }),
-      markers: f.map(id => { const [u, v] = toRoom(M[id].cx, M[id].cz), [du, dv] = rot(-th, M[id].fx, M[id].fz); return {id, u, v, du, dv}; }),
-      saved: Date.now()
-    };
-    try { localStorage.setItem(ROOM_KEY, JSON.stringify(room)); }
-    catch(e) { phase = 'clean'; updateUI(); statusEl.textContent = 'Speichern nicht möglich (privater Modus oder Speicher voll).'; return; }
-    phase = 'clean'; updateUI();
-    floatText('Raum gespeichert', 'up'); buzz(80);
-    statusEl.textContent = 'Raum mit ' + f.length + ' Marker' + (f.length > 1 ? 'n' : '') + ' gespeichert. Später: „Raum laden“.';
-    return;
-  }
-  const room = savedRoom();
-  const pairs = room.markers.filter(m => M[m.id]).map(m => ({p: m, q: M[m.id]}));
-  if (!pairs.length) { statusEl.textContent = 'Keiner der gespeicherten Marker erkannt.'; markerMode = mode; return; }
-  let th, tx, tz;
-  if (pairs.length === 1) {                 // ein Marker: Drehung aus seiner Pfeilrichtung
-    const {p, q} = pairs[0];
-    th = Math.atan2(q.fz, q.fx) - Math.atan2(p.dv, p.du);
-  } else {                                  // mehrere: Drehung aus den Mitten (Ausgleichsrechnung)
-    const n = pairs.length;
-    const pu = pairs.reduce((s, e) => s + e.p.u, 0) / n, pv = pairs.reduce((s, e) => s + e.p.v, 0) / n;
-    const qx = pairs.reduce((s, e) => s + e.q.cx, 0) / n, qz = pairs.reduce((s, e) => s + e.q.cz, 0) / n;
-    let sc = 0, sd = 0;
-    for (const {p, q} of pairs) { const a = p.u - pu, b = p.v - pv, c = q.cx - qx, d = q.cz - qz; sd += a * c + b * d; sc += a * d - b * c; }
-    th = Math.atan2(sc, sd);
-  }
-  { let sx = 0, sz = 0;                     // Verschiebung so, dass die Marker-Mitten im Mittel passen
-    for (const {p, q} of pairs) { const [x, z] = rot(th, p.u, p.v); sx += q.cx - x; sz += q.cz - z; }
-    tx = sx / pairs.length; tz = sz / pairs.length; }
-  const err = pairs.reduce((s, {p, q}) => { const [x, z] = rot(th, p.u, p.v); return s + Math.hypot(tx + x - q.cx, tz + z - q.cz); }, 0) / pairs.length;
-  const fy = floorY;
-  resetRoom();
-  floorY = fy;
-  corners = room.corners.map(c => { const [x, z] = rot(th, c.u, c.v); return {x: tx + x, z: tz + z}; });
-  for (const c of corners) {
-    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6b5a, depthTest:false}));
-    dot.renderOrder = 11; dot.position.set(c.x, floorY + 0.002, c.z); cornerGroup.add(dot);
-  }
-  drawOutline(); $('done').onclick(); updatePct();
-  floatText('Raum geladen', 'up'); buzz(80);
-  statusEl.textContent = 'Raum geladen mit ' + pairs.length + ' Marker' + (pairs.length > 1 ? 'n, Abweichung ca. ' + Math.round(err * 100) + ' cm.' : '. Mit 2–3 Markern wird es genauer.');
-}
-
-// Ersatz ohne Erkennung: Mitte von Marker 1 antippen, dann den Punkt über dem Pfeil
-function markerTap(){
-  if (!hitOk) return;
-  if (floorY === null) floorY = hitPos.y;
-  manualPts.push({x: hitPos.x, z: hitPos.z});
-  if (manualPts.length === 1) { statusEl.textContent = 'Mitte gemerkt. Jetzt auf den schwarzen Punkt über dem Pfeil tippen.'; return; }
-  const [a, b] = manualPts; manualPts = [];
-  markerSeen(0, a.x, a.z, b.x - a.x, b.z - a.z, HITS_NEEDED);
-}
-
-// QR im Bild suchen. rgba: Bildzeilen von unten nach oben (wie readPixels), Größe w×h.
-// proj/world: Projektions- und Weltmatrix der Kamera, die das Bild aufgenommen hat.
-const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
-let flipBuf = null;
-function scanImage(rgba, w, h, proj, world){
-  if (!window.jsQR || floorY === null || markerMode === null) return;
-  if (!flipBuf || flipBuf.length !== rgba.length) flipBuf = new Uint8ClampedArray(rgba.length);
-  const row = w * 4;
-  for (let y = 0; y < h; y++) flipBuf.set(rgba.subarray((h - 1 - y) * row, (h - y) * row), y * row);
-  const code = jsQR(flipBuf, w, h, {inversionAttempts: 'dontInvert'});
-  const id = code ? MARKER_TEXTS.indexOf(code.data) : -1;
-  if (id < 0) return;
-  _m.copy(proj).invert(); _w.copy(world);
-  const floorPt = p => {                     // Bildpunkt -> Strahl -> Schnitt mit dem Boden
-    const nx = (p.x + .5) / w * 2 - 1, ny = 1 - (p.y + .5) / h * 2;
-    _a.set(nx, ny, -1).applyMatrix4(_m).applyMatrix4(_w);
-    _b.set(nx, ny, 1).applyMatrix4(_m).applyMatrix4(_w);
-    const d = _b.sub(_a); if (Math.abs(d.y) < 1e-6) return null;
-    const s = (floorY - _a.y) / d.y; if (s <= 0) return null;
-    return {x: _a.x + d.x * s, z: _a.z + d.z * s};
-  };
-  const L = code.location;
-  const tl = floorPt(L.topLeftCorner), tr = floorPt(L.topRightCorner), bl = floorPt(L.bottomLeftCorner), br = floorPt(L.bottomRightCorner);
-  if (!tl || !tr || !bl || !br) return;
-  const cx = (tl.x + tr.x + bl.x + br.x) / 4, cz = (tl.z + tr.z + bl.z + br.z) / 4;
-  const size = (Math.hypot(tr.x - tl.x, tr.z - tl.z) + Math.hypot(br.x - bl.x, br.z - bl.z)) / 2;
-  if (size < 0.08 || size > 0.3) return;     // ausgedruckt ca. 15 cm, sonst Fehlerkennung
-  markerSeen(id, cx, cz, (tl.x + tr.x - bl.x - br.x) / 2, (tl.z + tr.z - bl.z - br.z) / 2);
-}
-
-// Kamerabild aus WebXR („camera-access“) lesen, etwa alle 15 Bilder. Die QR-Suche läuft danach
-// außerhalb des AR-Bildes auf einem verkleinerten Bild, damit die Darstellung nicht hängt.
-let scanBusy = false, markerStart = 0, autoFailed = false, camInfo = '';
-function scanXRCamera(frame){
-  if (!camAccess || autoFailed || scanBusy || ++scanN % 15) return;
-  const gl = renderer.getContext();
-  const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-  try {
-    const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
-    const view = pose && pose.views[0];
-    if (!view || !view.camera) { if (now - markerStart > 3000) autoGiveUp('Kamerabild nicht verfügbar.'); return; }
-    if (!glBinding) glBinding = new XRWebGLBinding(session, gl);
-    const tex = glBinding.getCameraImage(view.camera); if (!tex) return;
-    const W = view.camera.width, H = view.camera.height;
-    if (!camFb) camFb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, camFb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Kamerabild nicht lesbar');
-    const full = new Uint8Array(W * H * 4);
-    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, full);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    const proj = new THREE.Matrix4().fromArray(view.projectionMatrix), world = new THREE.Matrix4().fromArray(view.transform.matrix);
-    camInfo = W + '×' + H; scanBusy = true;
-    setTimeout(() => {                       // ganzes Bild, aber verkleinert (max. 960 Pixel)
-      try { const k = Math.max(1, Math.ceil(Math.max(W, H) / 960)); const sm = shrink(full, W, H, k);
-            scanImage(sm.px, sm.w, sm.h, proj, world); } catch(e) { console.error(e); }
-      scanBusy = false;
-    }, 0);
-  } catch(e) {
-    console.error(e); autoGiveUp('Automatische Erkennung geht hier nicht.');
-  } finally {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
-  }
-}
-function shrink(px, W, H, k){
-  if (k === 1) return {px, w: W, h: H};
-  const w = Math.floor(W / k), h = Math.floor(H / k), out = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) { const src = y * k * W, dst = y * w;
-    for (let x = 0; x < w; x++) { const i = (src + x * k) * 4, o = (dst + x) * 4;
-      out[o] = px[i]; out[o+1] = px[i+1]; out[o+2] = px[i+2]; out[o+3] = 255; } }
-  return {px: out, w, h};
-}
-function autoGiveUp(why){
-  autoFailed = true; if (camInfo) console.log('Kamerabild', camInfo);
-  floatText(why, 'hero'); markerStatus();
-}
-
-// Test ohne AR: 3 Marker in fester Anordnung, die bei jedem Seitenaufruf als Ganzes zufällig
-// verschoben und gedreht wird (wie ein neuer AR-Start). Die Kamera schaut der Reihe nach drauf.
-const TEST_LAYOUT = [[0, -1.0, 0.3], [1.1, -2.2, 2.0], [-1.2, -2.0, 4.0]];  // x, z, Drehung
-let testMarkers = null, testView = -1;
-const savedCam = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
-function testMarkerView(on){
-  if (!testMarkers) {
-    const phi = (Math.random() - .5) * 1.2, ox = (Math.random() - .5) * 0.6, oz = (Math.random() - .5) * 0.6;
-    const s = 0.15 * 37 / 29;               // 15 cm Muster + weißer Rand
-    testMarkers = TEST_LAYOUT.map(([x, z, r], i) => {
-      const t = texLoader.load('assets/marker' + (i ? i + 1 : '') + '.png'); t.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:t}));
-      const c = Math.cos(phi), sn = Math.sin(phi);   // Drehung um (0, -1.2), wie three.js rotation.y
-      const dx = x, dz = z + 1.2;
-      m.position.set(ox + c * dx + sn * dz, 0.006, oz - 1.2 - sn * dx + c * dz);
-      m.rotation.y = r + phi; scene.add(m); return m;
-    });
-  }
-  if (on) { savedCam.p.copy(camera.position); savedCam.q.copy(camera.quaternion); testView = -1; nextTestView(); }
-  else { camera.position.copy(savedCam.p); camera.quaternion.copy(savedCam.q); testView = -1; }
-}
-function nextTestView(){
-  testView = (testView + 1) % testMarkers.length;
-  const p = testMarkers[testView].position;
-  camera.position.set(p.x + 0.05, 0.6, p.z + 0.25); camera.lookAt(p);
-}
-function scanTestCanvas(){
-  if (++scanN % 20) return;
-  if (scanN % 60 === 0) nextTestView();    // alle 60 Bilder zum nächsten Marker schauen
-  const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-  const px = new Uint8Array(w * h * 4);
-  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  scanImage(px, w, h, camera.projectionMatrix, camera.matrixWorld);
-}
-
-// ---------- Test ohne AR (Maus = Düse) ----------
-$('test').onclick = () => {
-  testMode = true; floorY = 0;
-  $('intro').classList.add('hide'); hud.classList.add('on');
-  camera.position.set(0, 3.2, 1.2); camera.lookAt(0, 0, -1.2);
-  startWalk();                               // wie in AR: erst Ränder abfahren (Maus), oder „Ecken antippen“ / „Ohne Raum saugen“
-  const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v = new THREE.Vector2(), hit = new THREE.Vector3();
-  addEventListener('pointermove', e => {
-    v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    ray.setFromCamera(v, camera);
-    if (!ray.ray.intersectPlane(plane, hit)) return;
-    if (phase === 'clean' || phase === 'walk') { nozzle.visible = true; nozzle.position.set(hit.x, 0.004, hit.z); }
-    if (phase === 'clean') nozzleAt(hit.x, hit.z, now);
-    else if (phase === 'walk') walkAdd(hit.x, hit.z);
-    else if (phase === 'search' || phase === 'corners') { hitPos.set(hit.x, 0, hit.z); hitOk = true; reticle.visible = true; reticle.position.copy(hitPos); }
-  });
-  renderer.domElement.addEventListener('click', () => { if (phase === 'search' || phase === 'corners') { if (FREE) startFree(); else onSelect(); } });
-};
-function nozzleAt(x, z, t){ paint(x, z, t); }
-
-// ---------- Ohne Raum saugen: die Fläche entsteht beim Saugen ----------
-// Kein Raum, kein Gesamt-Nenner. Der Boden ist in Kacheln zu 1 m × 1 m aufgeteilt, die erst beim
-// ersten Saugen darin angelegt werden (je eigenes Raster-Bild). Fortschritt in m².
-const CH = Math.max(10, Math.round(1 / CELL));   // Zellen je Kachelkante
-let free = null;
-function startFree(){
-  free = {chunks: new Map(), done: 0, thor: 0, even: 0, over: 0};
-  phase = 'clean'; reticle.visible = false;
-  updateUI(); updatePct();
-}
-function freeClear(){
-  for (const ch of free.chunks.values()) { scene.remove(ch.mesh); ch.mesh.geometry.dispose(); ch.tex.dispose(); ch.mesh.material.dispose(); }
-  free.chunks.clear(); free.done = 0; free.thor = 0; free.even = 0; free.over = 0;
-}
-function freeChunk(kx, kz, make){
-  const key = kx + ',' + kz;
-  let ch = free.chunks.get(key);
-  if (ch || !make) return ch;
-  const n = CH * CH, cv = document.createElement('canvas'); cv.width = CH; cv.height = CH;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(CH, CH);
-  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CH * CELL, CH * CELL).rotateX(-Math.PI/2),
-    new THREE.MeshBasicMaterial({map: tex, transparent: true, depthWrite: false}));
-  mesh.position.set((kx + .5) * CH * CELL, floorY + 0.001, (kz + .5) * CH * CELL); scene.add(mesh);
-  ch = {passes: new Uint8Array(n), seen: new Float64Array(n).fill(-1e9), ctx, img, tex, mesh, dirty: false};
-  free.chunks.set(key, ch); return ch;
-}
-function freePaint(x, z, t){
-  const rc = Math.ceil(brushR / CELL), cc = Math.floor(x / CELL), cr = Math.floor(z / CELL);
-  const touched = new Set(); let changed = false;
-  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) {
-    const dx = (c + .5) * CELL - x, dz = (r + .5) * CELL - z;
-    if (dx*dx + dz*dz > brushR*brushR) continue;
-    const kx = Math.floor(c / CH), kz = Math.floor(r / CH), ch = freeChunk(kx, kz, true);
-    const i = (r - kz * CH) * CH + (c - kx * CH);
-    const fresh = t - ch.seen[i] > PASS_GAP; ch.seen[i] = t;
-    if (!fresh || ch.passes[i] >= PASS_MAX) continue;
-    const n = ++ch.passes[i];
-    countPass(free, n);
-    if (n > 2 && n !== OVER) continue;
-    passColor(ch.img.data, i * 4, n);           // Bildzeile 0 = kleinste z, wie beim Raum-Raster
-    touched.add(ch); changed = true;
-  }
-  for (const ch of touched) { ch.ctx.putImageData(ch.img, 0, 0); ch.tex.needsUpdate = true; }
-  if (changed) updatePct();
-}
-// Held-Figur steht auf Sockel in der Mitte des Düsenrings und schaut zur Kamera
-const hero = new THREE.Group(); hero.visible = false; scene.add(hero);
-{ const fig = standee('hero', 0.11 * CFG.heroScale / 100); fig.position.y = BASE_H; hero.add(fig); hero.add(makeBase(0.035 * CFG.heroScale / 100, 0xffc04a)); }
-function updateHero(){
-  hero.visible = nozzle.visible && phase === 'clean';
-  if (!hero.visible) return;
-  hero.position.set(nozzle.position.x, floorY, nozzle.position.z);
-  viewCam().getWorldPosition(camPos);
-  hero.lookAt(camPos.x, hero.position.y, camPos.z);
-}
-
-// ---------- Schleife ----------
-let now = 0;
-const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Quaternion();
-renderer.setAnimationLoop((t, frame) => {
-  now = t;
-  try { loopBody(t, frame); } catch(e) { console.error(e); statusEl.textContent = 'Fehler: ' + e.message; }
-  renderer.render(scene, camera);
-  if (testMode && phase === 'marker') try { scanTestCanvas(); } catch(e) { console.error(e); }
-});
-let lostSince = 0;
-function checkTracking(frame){
-  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
-  const lost = !pose || pose.emulatedPosition;
-  if (!lost) lostSince = 0; else if (!lostSince) lostSince = now;
-  $('warn').classList.toggle('hide', !lost || now - lostSince < 800);
-}
-function loopBody(t, frame){
-  if (frame) checkTracking(frame);
-  uiCheckIdle();
-  if (frame && hitSource && phase === 'walkPreview') { reticle.visible = false; nozzle.visible = false; }
-  else if (frame && hitSource && (phase === 'search' || phase === 'corners' || phase === 'clean' || phase === 'marker' || phase === 'walk')) {
-    const ref = renderer.xr.getReferenceSpace();
-    hitOk = false;
-    if (phase !== 'clean' && !(phase === 'walk' && floorY !== null)) {
-      const hits = frame.getHitTestResults(hitSource);
-      for (const h of hits) {
-        const pose = h.getPose(ref); if (!pose) continue;
-        const o = pose.transform.orientation;
-        q.set(o.x, o.y, o.z, o.w); up.set(0, 1, 0).applyQuaternion(q);
-        if (up.y < 0.85) continue;                                   // nur waagerechte Flächen
-        const p = pose.transform.position;
-        if (floorY !== null && Math.abs(p.y - floorY) > 0.15) continue; // gleiche Höhe wie der Boden
-        hitPos.set(p.x, floorY ?? p.y, p.z); hitOk = true; break;
-      }
-      reticle.visible = hitOk;
-      if (hitOk) reticle.position.copy(hitPos);
-      if (phase === 'marker') { if (hitOk && floorY === null) { floorY = hitPos.y; markerStart = now; updateUI(); } scanXRCamera(frame); }
-      if (phase === 'search' && hitOk && FREE) statusEl.textContent = 'Boden erkannt. Tippen, und los geht es.';
-      else if (phase === 'search' && hitOk) statusEl.textContent = 'Boden erkannt. Ring auf eine Raumecke setzen und tippen, oder „Wände ablaufen“.';
-      if (phase === 'walk' && hitOk && floorY === null) { floorY = hitPos.y; reticle.visible = false; walkStatus(); }
-    } else {
-      const cam = renderer.xr.getCamera();
-      cam.getWorldPosition(camPos); cam.getWorldDirection(camDir);
-      let ok = false, x = 0, z = 0;
-      if (aimMode === 'below') { x = camPos.x; z = camPos.z; ok = camPos.y > floorY; }
-      else if (camDir.y < -0.15) {
-        const s = (floorY - camPos.y) / camDir.y;
-        if (s > 0 && s < 3) { x = camPos.x + camDir.x * s; z = camPos.z + camDir.z * s; ok = true; }
-      }
-      nozzle.visible = ok;
-      if (ok) { nozzle.position.set(x, floorY + 0.004, z); if (phase === 'walk') walkAdd(x, z); else nozzleAt(x, z, t); }
-    }
-  } else if (!testMode) reticle.visible = false;
-  updateHero();
-}
-
-addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-</script>
+<script type="module" src="js/main.js"></script>
 <script>
 // Falls three.js oder das Spiel nicht laden (z. B. kein Internet): klare Meldung statt ewigem „Prüfe AR …“
 setTimeout(() => { const b = document.getElementById('start'); if (b && b.textContent.startsWith('Prüfe')) document.getElementById('msg').textContent = 'Das Spiel konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden.'; }, 12000);
